@@ -1,6 +1,6 @@
 // Uncomment this to enable extra debugging commands and code
 
-//#define ENABLE_DEBUG_COMMANDS
+#define ENABLE_DEBUG_COMMANDS
 
 
 // Uncomment ONLY ONE of these to choose the PROM device code that will be

@@ -5,42 +5,51 @@
 #include "pico/stdlib.h"
 
 // IO lines for the EEPROM device control
-// Pins D2..D9 are used for the data bus.
-#define WE 0
-#define CE 1
-#define OE 2
+static uint WE_PIN = 1;
+static uint CE_PIN = 21;
+static uint OE_PIN = 0;
 
 // Set the status of the device control pins
-static void enableChip() { gpio_put(CE, LOW); }
-static void disableChip() { gpio_put(CE, HIGH); }
-static void enableOutput() { gpio_put(OE, LOW); }
-static void disableOutput() { gpio_put(OE, HIGH); }
-static void enableWrite() { gpio_put(WE, LOW); }
-static void disableWrite() { gpio_put(WE, HIGH); }
+static void enableChip() { gpio_put(CE_PIN, LOW); }
+static void disableChip() { gpio_put(CE_PIN, HIGH); }
+static void enableOutput() { gpio_put(OE_PIN, LOW); }
+static void disableOutput() { gpio_put(OE_PIN, HIGH); }
+static void enableWrite() { gpio_put(WE_PIN, LOW); }
+static void disableWrite() { gpio_put(WE_PIN, HIGH); }
+
+// sleeps for at least 50 ns (assuming 125Mhz clock - 8 ns per clock cycle)
+static void sleep_ns_50() { busy_wait_at_least_cycles(50 / 8); }
+
+// sleeps for at least 200 ns (assuming 125Mhz clock - 8 ns per clock cycle)
+static void sleep_ns_200() { busy_wait_at_least_cycles(200 / 8); }
+
+// sleeps for at least 500 ns (assuming 125Mhz clock - 8 ns per clock cycle)
+static void sleep_ns_500() { busy_wait_at_least_cycles(500 / 8); }
 
 PromDeviceSST39SF::PromDeviceSST39SF(uint32_t size, uint32_t maxWriteTime,
                                      bool polling)
     : PromDevice(size, 0, maxWriteTime, polling), currentSector(0xffffffff) {}
 
 void PromDeviceSST39SF::begin() {
+  PromDevice::begin();
+
   // Define the data bus as input initially so that it does not put out a
   // signal that could collide with output on the data pins of the EEPROM.
   setDataBusMode(INPUT);
 
   // Define the EEPROM control pins as output, making sure they are all
   // in the disabled state.
+  gpio_init(CE_PIN);
+  gpio_set_dir(CE_PIN, OUTPUT);
+  disableChip();
 
-  gpio_init(CE);
-  gpio_set_dir(CE, OUTPUT);
-  gpio_put(CE, HIGH);
+  gpio_init(OE_PIN);
+  gpio_set_dir(OE_PIN, OUTPUT);
+  disableOutput();
 
-  gpio_init(OE);
-  gpio_set_dir(OE, OUTPUT);
-  gpio_put(OE, HIGH);
-
-  gpio_init(WE);
-  gpio_set_dir(WE, OUTPUT);
-  gpio_put(WE, HIGH);
+  gpio_init(WE_PIN);
+  gpio_set_dir(WE_PIN, OUTPUT);
+  disableWrite();
 
   // This chip uses the shift register hardware for addresses, so initialize
   // that.
@@ -70,13 +79,19 @@ void PromDeviceSST39SF::setAddress(uint32_t address) {
 // Read a byte from a given address
 byte PromDeviceSST39SF::readByte(uint32_t address) {
   byte data = 0;
+
+  disableWrite();
+
   setAddress(address);
   setDataBusMode(INPUT);
-  disableOutput();
-  disableWrite();
+
   enableChip();
   enableOutput();
+
+  sleep_us(1);
+
   data = readDataBus();
+
   disableOutput();
   disableChip();
 
@@ -91,9 +106,9 @@ bool PromDeviceSST39SF::burnByte(byte value, uint32_t address) {
   // burnByte calls to the same sector will only do an erase on the first call.
   // If multiple burn calls will be needed for the same address, it is up to the
   // caller to erase the sector before writing.
-  if ((address & 0xfffff000) != currentSector) {
+  if (uint32_t newSector = address & 0xfffff000; newSector != currentSector) {
     eraseSector(address);
-    currentSector = address & 0xfffff000;
+    currentSector = newSector;
   }
   disableOutput();
   disableWrite();
@@ -103,15 +118,7 @@ bool PromDeviceSST39SF::burnByte(byte value, uint32_t address) {
   setByte(0xaa, 0x5555);
   setByte(0x55, 0x2aaa);
   setByte(0xa0, 0x5555);
-
-  setAddress(address);
-  setDataBusMode(OUTPUT);
-  writeDataBus(value);
-
-  sleep_us(1);
-  enableWrite();
-  sleep_us(1);
-  disableWrite();
+  setByte(value, address);
 
   status = waitForWriteCycleEnd(value);
 
@@ -141,14 +148,22 @@ bool PromDeviceSST39SF::waitForWriteCycleEnd(byte lastValue) {
       enableOutput();
       sleep_us(1);
       b1 = readDataBus();
+
+      // create pulse
       disableOutput();
       disableChip();
+
+      // sleep at least 50 ns to cause a pulse
+      sleep_ns_50();
+
       enableChip();
       enableOutput();
+
       sleep_us(1);
       b2 = readDataBus();
       disableOutput();
       disableChip();
+
       if ((b1 == b2) && (b1 == lastValue)) {
         return true;
       }

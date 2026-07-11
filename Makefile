@@ -1,6 +1,6 @@
 # Little driver makefile to make the complicated bootloader less of a hassle.
 
-PROJECT=picoprom
+PROJECT=customprom
 
 TOOLCHAIN_PREFIX=arm-none-eabi-
 
@@ -21,8 +21,9 @@ build/$(PROJECT).uf2 build/$(PROJECT).elf: build FORCE
 disasm: build/$(PROJECT).elf
 	$(TOOLCHAIN_PREFIX)objdump -C -S build/$(PROJECT).elf
 
+# cmake -B build -DCMAKE_VERBOSE_MAKEFILE=ON -DPICO_BOARD=$(BOARD)
 build:
-	cmake -B build -DCMAKE_VERBOSE_MAKEFILE=ON -DPICO_BOARD=$(BOARD)
+	cmake -B build -DPICO_BOARD=$(BOARD)
 
 clean:
 	rm -rf build

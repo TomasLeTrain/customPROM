@@ -3,15 +3,21 @@
 #include <cstdio>
 #include <hardware/gpio.h>
 
-#include "pico/stdlib.h"
-
 // data_map[bit] = pin
-const int DATA_MAP[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+const int DATA_MAP[8] = {13, 14, 15, 16, 17, 18, 19, 20};
 
 PromDevice::PromDevice(uint32_t size, word blockSize, uint32_t maxWriteTime,
                        bool polling)
     : mSize(size), mBlockSize(blockSize), mMaxWriteTime(maxWriteTime),
       mSupportsDataPoll(polling) {}
+
+void PromDevice::begin() {
+  // initialize data pins
+  for (size_t i = 0; i < 8; i++) {
+    gpio_init(DATA_MAP[i]);
+  }
+  setDataBusMode(INPUT);
+}
 
 // Write a block of data to the device.  If the device supports block writes,
 // the data will be broken into chunks and written using the block mode.

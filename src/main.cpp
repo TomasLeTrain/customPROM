@@ -702,8 +702,6 @@ void setup() {
   stdio_set_translate_crlf(&stdio_usb,
                            false); // Disable automatic carriage return
   customStdioInit();
-  // wait for stdio to init
-  // sleep_ms(2000);
 }
 
 /**

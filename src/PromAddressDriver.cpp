@@ -14,27 +14,14 @@
 #include <cstdint>
 #include <pico/time.h>
 
+static const uint LED_PIN = 25;
+
 // shift registers for addrs higher than 12
-#define SHIFT_ADDR_CLK 0
-#define SHIFT_ADDR_DATA 0
+static const uint SHIFT_ADDR_CLK = 2;
+static const uint SHIFT_ADDR_DATA = 3;
 
 // addr_map[addr] = pin (for addr 0-12)
-const int ADDR_MAP[13] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-
-// Define masks for the address clk and data lines on PC3..PC5 for direct port
-// control.
-// #define ADDR_CLK_HI_MASK 0x08
-// #define ADDR_CLK_LO_MASK 0x10
-// #define ADDR_DATA_MASK 0x20
-
-// For larger ROMs, address lines A16..A18 are controlled by D10..D12
-// (PB2..PB4).
-// #define UPPER_ADDR_MASK 0x1c
-
-// When using the 74LS595 shift registers, the RCLK lines of both shift
-// registers can be connected to D13 (PB5).  Uncomment the #define
-// SHIFT_REGISTER_IS_595 in Configure.h to enable the code for this.
-// #define RCLK_595_MASK 0x20
+const uint ADDR_MAP[13] = {12, 11, 10, 9, 8, 7, 6, 5, 28, 27, 22, 26, 4};
 
 void PromAddressDriver::begin() {
   // The address control pins are always outputs.
@@ -70,6 +57,8 @@ void PromAddressDriver::setAddress(uint32_t address) {
     setShiftAddress(shift_addr);
     lastShift = shift_addr;
   }
+
+  gpio_put(LED_PIN, (address & 0x100) != 0);
 }
 
 void PromAddressDriver::setShiftAddress(byte addr) {
