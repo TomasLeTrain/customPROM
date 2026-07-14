@@ -9,11 +9,10 @@ import serial
 import queue
 
 SERIAL_PORT = "/dev/ttyACM0"
-BAUDRATE = 9600
+BAUDRATE = 115200
 COMMAND_KEY = b"\x14"       # Ctrl-T
 BUFFER_RX_SIZE = 12800
 BUFFER_TX_SIZE = 12800
-
 
 XMDM_SOH = b'\x01'
 XMDM_EOT = b'\x04'
@@ -69,7 +68,7 @@ def serial_reader(ser):
             if not state.transfer_active:
                 with state.print_lock:
                     for b in data:
-                        if(b == b'\n'): b = b"\r\n"
+                        # if(b == b'\n'): b = b"\r\n"
                         sys.stdout.buffer.write(b)
                         sys.stdout.buffer.flush()
 
@@ -138,9 +137,8 @@ def send_packet(data, seq, ser):
     # send current sequence
     ser.write(to_byte(seq))
     ser.write(to_byte(0xff ^ seq))
-
-    # print(to_byte(seq))
-    # print(to_byte(0xff ^ seq))
+    print(to_byte(seq))
+    print(to_byte(0xff ^ seq))
 
     ser.write(data)
     ser.write(to_byte(calculateCrc(data)))
@@ -148,7 +146,6 @@ def send_packet(data, seq, ser):
 def upload_file(filename, ser):
     print_safe(f"Uploading {filename}")
 
-    # with TransferMode():
     with open(filename, "rb") as f:
         packet_num = 1
 
@@ -156,13 +153,18 @@ def upload_file(filename, ser):
         before_data = serial_receive_all()
         print_safe("before data", before_data)
 
+        error = False
+
         while True:
             data = f.read(PACKET_LEN)
 
             if not data:
                 break
 
-            while True:
+            packet_sent = False
+
+            # try twice only (for now)
+            for i in range(2):
                 send_packet(data, packet_num % 256, ser)
 
                 # keep polling for any incoming data
@@ -175,6 +177,7 @@ def upload_file(filename, ser):
                 if XMDM_ACK in response:
                     print_safe(f"packet {packet_num} sent!")
                     packet_num += 1
+                    packet_sent = True
                     break
 
                 elif XMDM_CAN in response:
@@ -184,7 +187,15 @@ def upload_file(filename, ser):
                 elif XMDM_NAK in response:
                     print_safe("NAK received, resending!")
 
-    ser.write(XMDM_EOT)
+            # if got nak after attempts then just cancel
+            if not packet_sent:
+                print_safe("Too many NAK's, cancelling.")
+                ser.write(XMDM_CAN)
+                error = True
+                return
+
+    if not error:
+        ser.write(XMDM_EOT)
 
     print_safe("Upload complete.")
 
@@ -197,7 +208,6 @@ def download_file(filename, ser):
         with open(filename, "wb") as f:
 
             while True:
-
                 packet = serial_receive(1, timeout=5)
 
                 if packet == XMDM_EOT:

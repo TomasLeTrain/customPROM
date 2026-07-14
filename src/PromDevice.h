@@ -27,6 +27,7 @@ public:
   void resetDebugStats();
   void printDebugStats();
   uint32_t end() const { return mSize - 1; }
+  uint32_t getSize() const { return mSize; }
 
   virtual void begin();
   virtual const char *getName() = 0;

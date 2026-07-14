@@ -13,30 +13,23 @@
 #define INCLUDE_CONFIGURE_H
 
 // #include "Arduino.h"
+#include "CmdStatus.h"
 #include "Configure.h"
+#include "xmodem.hpp"
 
-//class PromDevice;
-class CmdStatus;
+class XModem {
+public:
+  XModem(PromDevice &pd, CmdStatus &cs, XMODEM &xmodem)
+      : promDevice(pd), cmdStatus(cs), xmodem(xmodem) {}
+  uint32_t TestReceiveFile(uint32_t address, uint32_t size);
+  uint32_t ReceiveFile(uint32_t address);
+  bool SendFile(uint32_t address, uint32_t fileSize);
+  void Cancel();
 
-class XModem
-{
-  public:
-    XModem(PromDevice & pd, CmdStatus & cs) : promDevice(pd), cmdStatus(cs) {}
-    uint32_t TestReceiveFile(uint32_t address);
-    uint32_t ReceiveFile(uint32_t address);
-    bool SendFile(uint32_t address, uint32_t fileSize);
-    void Cancel();
-
-  private:
-    PromDevice & promDevice;
-    CmdStatus & cmdStatus;
-
-    int GetChar(int msWaitTime = 3000);
-    uint16_t UpdateCrc(uint16_t crc, uint8_t data);
-    bool StartReceive();
-    int ReceivePacket(uint8_t buffer[], unsigned bufferSize, uint8_t seq, uint32_t destAddr);
-    int TestReceivePacket(uint8_t buffer[], unsigned bufferSize, uint8_t seq, uint32_t destAddr);
-    void SendPacket(uint32_t address, uint8_t seq);
+private:
+  PromDevice &promDevice;
+  CmdStatus &cmdStatus;
+  XMODEM &xmodem;
 };
 
 #endif // #define INCLUDE_CONFIGURE_H

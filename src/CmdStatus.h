@@ -1,3 +1,5 @@
+#pragma once
+
 /**
  * Command Status class
  *

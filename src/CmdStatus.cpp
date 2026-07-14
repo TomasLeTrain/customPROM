@@ -58,7 +58,7 @@ void CmdStatus::printStatus()
 {
     if (level == SL_NONE)
     {
-		printf("OK\n");
+		printf("OK\r\n");
         return;
     }
     else if (level == SL_INFO)
@@ -88,7 +88,7 @@ void CmdStatus::printStatus()
             }
         }
     }
-	printf("\n");
+	printf("\r\n");
 }
 
 

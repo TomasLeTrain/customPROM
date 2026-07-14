@@ -18,11 +18,14 @@
 #include "Configure.h"
 #include "XModem.h"
 #include "class/cdc/cdc_device.h"
-#include "custom_stdio.hpp"
+#include "xmodem.hpp"
+// #include "custom_stdio.hpp"
+#include "command.hpp"
 #include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <hardware/gpio.h>
+#include <pico/binary_info.h>
 #include <pico/stdio.h>
 #include <pico/stdio_usb.h>
 #include <pico/time.h>
@@ -32,74 +35,16 @@ static const char *MY_VERSION = "3.7";
 // Global status
 CmdStatus cmdStatus;
 
-// Declare a global PROM device depending on the device type that is
-// defined in Configure.h
-#if defined(PROM_IS_28C)
-// Define a device for a 28C256 EEPROM with the following parameters:
-//   32K byte device capacity
-//   64 byte block writes
-//   10ms max write time
-//   Data polling supported
-PromDevice28C prom(32 * 1024L, 64, 10, true);
-// PromDevice28C  prom(8 * 1024L, 0, 10, true);  // 28C64 with no page writes
-// PromDevice28C  prom(2 * 1024L, 0, 10, true);  // 28C16 with no page writes
-
-#elif defined(PROM_IS_27)
-// Define a device for a 2764 EPROM with the following parameters:
-//   8K byte device capacity
-//   Program using dedicated WR pin
-//   1000us (1ms) write pulse
-//   Max 15 write attempts
-//   4x overwrite pulse (4 * writePulseLength * numberOfPulsesWritten)
-//   (true) verify data byte after writing
-// PromDevice27  prom(8 * 1024L, E27C_PGM_WE, 1000L, 15, 4);  // 2764 with SEEQ
-// intelligent programming PromDevice27  prom(32 * 1024L, E27C_PGM_WE, 1000L,
-// 25, 3); // 27C256 with SEEQ intelligent programming
-PromDevice27 prom(32 * 1024L, E27C_PGM_CE, 100L, 25,
-                  0); // M27C256 with Presto II intelligent programming
-// PromDevice27  prom(32 * 1024L, E27C_PGM_CE, 1000L, 25, 3); // M27256 with
-// fast programming PromDevice27  prom(2 * 1024L, E27C_PGM_WE, 50000L, 1, 0); //
-// 2716 with single 50ms write PromDevice27  prom(512 * 1024L, E27C_PGM_CE,
-// 100L, 11, 0); // 27C040 with Atmel rapid programming, CE connected to
-// CE#/PGM# PromDevice27  prom(32 * 1024L, E27C_PGM_CE, 100L, 25, 0);  //
-// W27C257/W27E257 with 100uS program pulse on CE PromDevice27  prom(64 * 1024L,
-// E27C_PGM_CE, 100L, 1, 0, false);  // W27C512 with single 100uS program pulse
-// on CE, no verify PromDevice27  prom(256 * 1024L, E27C_PGM_WE, 20L, 1, 0,
-// false); // SST27SF020 with single 20us write, no verify
-
-#elif defined(PROM_IS_SST39SF)
-// Define a device for anSST39SF Flash with the following parameters:
-//   512K byte device capacity
+// TODO: allow switching devices at runtime
+// Define a device for an SST39SF Flash with the following parameters:
+//   128K byte device capacity
 //   10us max write time
 //   Data polling supported
 PromDeviceSST39SF prom(128 * 1024L, 10, true); // SST39SF010
-// PromDeviceSST39SF  prom(256 * 1024L, 10, true);  // SST39SF020
-//  PromDeviceSST39SF  prom(512 * 1024L, 10, true);  // SST39SF040
-
-#elif defined(PROM_IS_SST28SF)
-// Define a device for anSST28SF Flash with the following parameters:
-//   512K byte device capacity
-//   40us max write time
-//   Data polling supported
-PromDeviceSST28SF prom(512 * 1024L, 40, true);
-
-#elif defined(PROM_IS_8755A)
-// Define a device for an Intel 8755A with a fixed size of 2K and no other
-// parameters.
-PromDevice8755A prom(2 * 1024L);
-
-#elif defined(PROM_IS_23)
-PromDevice23 prom(2 * 1024L); // 2316
-
-// Additional device-specific code goes here...
-// #elif defined(PROM_IS...
-
-#else
-#error "Must define a PROM type in Configure.h"
-#endif
 
 // Global XModem driver
-XModem xmodem(prom, cmdStatus);
+static XMODEM other_xmodem(XMode::Original);
+static XModem xmodem(prom, cmdStatus, other_xmodem);
 
 /*****************************************************************************/
 /*****************************************************************************/
@@ -137,29 +82,30 @@ enum {
 };
 
 // Read a line of data from the serial connection.
-char *readLine(char *buffer, int len) {
-  for (int ix = 0; (ix < len); ix++) {
-    buffer[ix] = 0;
-  }
-
-  // read serial data until linebreak or buffer is full
-  char c = ' ';
-  int ix = 0;
-  do {
-    if (customStdioAvailable()) {
-      c = customStdioRead();
-      if ((c == '\b') && (ix > 0)) {
-        // Backspace, forget last character
-        --ix;
-      }
-      buffer[ix++] = c;
-      putchar(c);
-    }
-  } while ((c != '\n') && (c != '\r') && (ix < len));
-
-  buffer[ix - 1] = 0;
-  return buffer;
-}
+// char *readLine(char *buffer, int len) {
+//   for (int ix = 0; (ix < len); ix++) {
+//     buffer[ix] = 0;
+//   }
+//
+//   // read serial data until linebreak or buffer is full
+//   char c = ' ';
+//   int ix = 0;
+//   do {
+//     if (int read_char = stdio_getchar_timeout_us(100);
+//         read_char != PICO_ERROR_TIMEOUT) {
+//       c = read_char;
+//       if ((c == '\b') && (ix > 0)) {
+//         // Backspace, forget last character
+//         --ix;
+//       }
+//       buffer[ix++] = c;
+//       putchar(c);
+//     }
+//   } while ((c != '\n') && (c != '\r') && (ix < len));
+//
+//   buffer[ix - 1] = 0;
+//   return buffer;
+// }
 
 byte parseCommand(char c) {
   byte cmd = CMD_INVALID;
@@ -319,14 +265,14 @@ void printHex32(uint32_t u32) {
 // If the user presses a key then pause until they press another.  Return true
 // if Ctrl-C is pressed.
 bool checkForBreak() {
-  if (customStdioAvailable()) {
-    if (customStdioRead() == 0x03) {
-      return true;
-    }
-    while (!customStdioAvailable()) {
-    }
-    if (customStdioRead() == 0x03) {
-      return true;
+  int c = stdio_getchar_timeout_us(100);
+  if (c == PICO_ERROR_TIMEOUT)
+    return false;
+  else {
+    while (c != PICO_ERROR_TIMEOUT) {
+      if (c == 0x03)
+        return true;
+      c = stdio_getchar_timeout_us(100);
     }
   }
 
@@ -416,7 +362,7 @@ uint32_t dumpBlock(uint32_t start, uint32_t end) {
     }
     if ((++count >= 16) || (addr == end)) {
       *pChar = '\0';
-      printf("%s\n", line);
+      printf("%s\r\n", line);
       if (checkForBreak()) {
         return addr;
       }
@@ -426,7 +372,7 @@ uint32_t dumpBlock(uint32_t start, uint32_t end) {
   }
 
   if (count) {
-    printf("\n");
+    printf("\r\n");
   }
 
   return end + 1;
@@ -572,13 +518,13 @@ void zapTest(uint32_t start) {
 void printRetStatus(ERET status) {
   switch (status) {
   case RET_OK:
-    printf("OK\n");
+    printf("OK\r\n");
     break;
   case RET_FAIL:
-    printf("FAILED\n");
+    printf("FAILED\r\n");
     break;
   case RET_NOT_SUPPORT:
-    printf("NOT SUPPORTED\n");
+    printf("NOT SUPPORTED\r\n");
     break;
   }
 }
@@ -612,7 +558,7 @@ void scanBlock(uint32_t start, uint32_t end) {
         printByte(values[ix]);
         printf(" ");
       }
-      printf("\n");
+      printf("\r\n");
       cmdStatus.error("Repeated reads returned different values");
       cmdStatus.setValueHex(0, "addr", addr);
       break;
@@ -711,22 +657,15 @@ void setup() {
   // if both writing to the data bus at the same time.
   prom.begin();
 
-  stdio_init_all();
-  while (!stdio_usb_connected()) {
-    // waiting to connect
-    sleep_ms(10);
-  }
-  
-  stdio_set_translate_crlf(&stdio_usb,
-                           false); // Disable automatic carriage return (in
-                                   // case of transmitting binary data?)
-
-  customStdioInit();
-
   // setup led pin
   gpio_init(LED_PIN);
   gpio_set_dir(LED_PIN, OUTPUT);
   gpio_put(LED_PIN, HIGH);
+
+  stdio_init_all();
+  stdio_set_translate_crlf(&stdio_usb, false);
+
+  other_xmodem.set_log_level(XLogLevel::Debug);
 }
 
 /**
@@ -734,182 +673,427 @@ void setup() {
  * executing read or write requestes.
  **/
 
-char line[120];
+// char line[120];
 
-void loop() {
-  // keep led pin high while not doing any operation
-  gpio_put(LED_PIN, HIGH);
+// void loop() {
+//   // keep led pin high while not doing any operation
+//   gpio_put(LED_PIN, HIGH);
+//
+//   uint32_t w;
+//   uint32_t numBytes;
+//
+//   printf("\n>");
+//   stdio_flush();
+//
+//   readLine(line, sizeof(line));
+//   printf("\r\n");
+//   byte cmd = parseCommand(line[0]);
+//   char *pCursor = line + 1;
+//   uint32_t start = getHex32(pCursor);
+//   uint32_t end = getHex32(pCursor);
+//   uint32_t val = getHex32(pCursor);
+//   static uint32_t dump_next = 0;
+//
+//   if ((cmd != CMD_LAST_STATUS) && (cmd != CMD_INVALID)) {
+//     cmdStatus.clear();
+//   }
+//
+//   switch (cmd) {
+//   case CMD_BLANK:
+//     erasedBlockCheck(if_unspec(start, 0), if_unspec(end, prom.end()));
+//     break;
+//
+//   case CMD_CHECKSUM:
+//     start = if_unspec(start, 0);
+//     end = if_unspec(end, prom.end());
+//     w = checksumBlock(start, end);
+//     printf("Checksum ");
+//     printWord(start);
+//     printf("-");
+//     printWord(end);
+//     printf(" = ");
+//     printWord(w);
+//     printf("\r\n");
+//     break;
+//
+//   case CMD_DUMP:
+//     start = if_unspec(start, dump_next);
+//     dump_next = dumpBlock(start, if_unspec(end, start + 0xff));
+//     break;
+//
+//   case CMD_ERASE:
+//     if (start == unspec || end == unspec) {
+//       printf("Erase requires explicit start, end\r\n");
+//     } else {
+//       printRetStatus(prom.erase(start, end));
+//     }
+//     break;
+//
+//   case CMD_FILL:
+//     if (start == unspec || end == unspec || val == unspec) {
+//       printf("Fill requires explicit start, end and value\r\n");
+//     } else {
+//       prom.resetDebugStats();
+//       fillBlock(start, end, (byte)val);
+//     }
+//     break;
+//
+//   case CMD_INFO:
+//     prom.printDebugStats();
+//     break;
+//
+//   case CMD_LOCK:
+//     printf("Writing the lock code to enable Software Write Protect mode: ");
+//     printRetStatus(prom.enableSoftwareWriteProtect());
+//     break;
+//
+//   case CMD_POKE:
+//     prom.resetDebugStats();
+//     pokeBytes(line + 1);
+//     break;
+//
+//   case CMD_READ:
+//     start = if_unspec(start, 0);
+//     end = if_unspec(end, prom.end());
+//     if (xmodem.SendFile(start, end - start + 1)) {
+//       cmdStatus.info("Send complete.");
+//       cmdStatus.setValueDec(0, "NumBytes", end - start + 1);
+//     }
+//     break;
+//
+//   case CMD_UNLOCK:
+//     printf("Writing the unlock code to disable Software Write Protect mode:
+//     "); printRetStatus(prom.disableSoftwareWriteProtect()); break;
+//
+//   case CMD_WRITE:
+//     prom.resetDebugStats();
+//     start = if_unspec(start, 0);
+//     // numBytes = xmodem.ReceiveFile(start);
+//     numBytes = xmodem.TestReceiveFile(start);
+//     if (numBytes) {
+//       cmdStatus.info("Success writing to EEPROM device.");
+//       cmdStatus.setValueDec(0, "NumBytes", numBytes);
+//     } else {
+//       xmodem.Cancel();
+//       // printf("not enough bytes: %d\r\n", numBytes);
+//     }
+//     break;
+//
+//   case CMD_ZAP:
+//     prom.resetDebugStats();
+//     zapTest(if_unspec(start, 0));
+//     break;
+//
+// #ifdef ENABLE_DEBUG_COMMANDS
+//   case CMD_SCAN:
+//     scanBlock(if_unspec(start, 0), if_unspec(end, prom.end()));
+//     break;
+//   case CMD_GO_ADDR:
+//     goToAddr(if_unspec(start, 0));
+//
+//   case CMD_TEST:
+//     testAddr(if_unspec(start, 0));
+//     break;
+//
+//   case CMD_PATTERN_FILL:
+//     patternFill();
+//     break;
+// #endif /* ENABLE_DEBUG_COMMANDS */
+//
+//   case CMD_LAST_STATUS:
+//     printf("Status of last command:\r\n");
+//     break;
+//
+//   default:
+//     printf("TommyPROM ");
+//     printf(MY_VERSION);
+//     printf(" - ");
+//     printf("%s\r\n", prom.getName());
+//     printf("\r\n");
+//     printf("Valid commands are:\r\n");
+//     printf("  Bsssss eeeee    - Check to see if device range is Blank/erased
+//     "
+//            "(all FF)\r\n");
+//     printf("  Csssss eeeee    - Compute Checksum from device\r\n");
+//     printf("  Dsssss eeeee    - Dump bytes from device to terminal\r\n");
+//     printf("  Esssss eeeee    - Erase address range on device (needed for
+//     some "
+//            "Flash)\r\n");
+//     printf("  Fsssss eeeee dd - Fill block on device with fixed value\r\n");
+//     printf("  I               - Print debug Info\r\n");
+//     printf("  L               - Lock (enable) device Software Data "
+//            "Protection\r\n");
+//     printf("  Psssss dd dd... - Poke (write) values to device (up to 32 "
+//            "values)\r\n");
+//     printf(
+//         "  Rsssss eeeee    - Read from device and save to XMODEM CRC
+//         file\r\n");
+//     printf("  U               - Unlock (disable) device Software Data "
+//            "Protection\r\n");
+//     printf("  Wsssss          - Write to device from XMODEM CRC file\r\n");
+//     printf("  Zsssss          - Zap (burn) a 32 byte test pattern\r\n");
+// #ifdef ENABLE_DEBUG_COMMANDS
+//     printf("\r\n");
+//     printf("  Gsssss          - go to address\r\n");
+//     printf("  Ssssss eeeee    - Scan addresses (read each 10x)\r\n");
+//     printf("  Tsssss          - Test read address (read 100x)\r\n");
+//     printf("  !               - Fill entire device with a test pattern\r\n");
+// #endif /* ENABLE_DEBUG_COMMANDS */
+//     break;
+//   }
+//
+//   if (!cmdStatus.isClear() || (cmd == CMD_LAST_STATUS)) {
+//     printf("\r\n");
+//     cmdStatus.printStatus();
+//   }
+// }
 
-  uint32_t w;
-  uint32_t numBytes;
-
-  printf("\n>");
+char *readAndGetCursor() {
   stdio_flush();
-
   readLine(line, sizeof(line));
-  printf("\n");
-  byte cmd = parseCommand(line[0]);
-  char *pCursor = line + 1;
-  uint32_t start = getHex32(pCursor);
-  uint32_t end = getHex32(pCursor);
-  uint32_t val = getHex32(pCursor);
+  return line;
+}
+
+void promptRange(uint32_t *start, uint32_t *end,
+                 uint32_t default_start = unspec, uint32_t default_end = unspec,
+                 bool required = false) {
+  if (required) {
+    printf("\r\nEnter range [start end] in hex: ");
+  } else {
+    printf("\r\nEnter range [start end] in hex (none for full device range): ");
+  }
+
+  char *pCursor = readAndGetCursor();
+  *start = getHex32(pCursor, default_start);
+  *end = getHex32(pCursor, default_end);
+}
+
+void promptRangeValue(uint32_t *start, uint32_t *end, uint32_t *value,
+                      uint32_t default_start = unspec,
+                      uint32_t default_end = unspec,
+                      uint32_t default_value = unspec, bool required = false) {
+  if (required) {
+    printf("\r\nEnter [start end value] in hex: ");
+  } else {
+    printf("\r\nEnter range [start end] in hex (none for whole device): ");
+  }
+
+  char *pCursor = readAndGetCursor();
+  *start = getHex32(pCursor, default_start);
+  *end = getHex32(pCursor, default_end);
+  *value = getHex32(pCursor, default_end);
+}
+
+void promptStartAndSize(uint32_t *start, uint32_t *size,
+                        uint32_t default_start = unspec,
+                        uint32_t default_size = unspec, bool required = false) {
+  if (required) {
+    printf("\r\nEnter [start size] in hex: ");
+  } else {
+    printf("\r\nEnter [start size] in hex (none for whole device):  ");
+  }
+
+  char *pCursor = readAndGetCursor();
+  *start = getHex32(pCursor, default_start);
+  *size = getHex32(pCursor, default_size);
+}
+
+void promptAddr(uint32_t *addr, uint32_t default_addr = unspec,
+                bool required = false) {
+  if (required) {
+    printf("\r\nEnter addr in hex: ");
+  } else {
+    printf("\r\nEnter addr in hex (none for 0):  ");
+  }
+
+  char *pCursor = readAndGetCursor();
+  *addr = getHex32(pCursor, default_addr);
+}
+
+void cmd_blank() {
+  uint32_t start, end;
+  promptRange(&start, &end, 0, prom.end());
+
+  erasedBlockCheck(start, end);
+}
+
+void cmd_checksum() {
+  uint32_t start, end;
+  promptRange(&start, &end, 0, prom.end());
+
+  word w = checksumBlock(start, end);
+  printf("Checksum ");
+  printWord(start);
+  printf("-");
+  printWord(end);
+  printf(" = ");
+  printWord(w);
+  printf("\r\n");
+}
+
+void cmd_dump() {
   static uint32_t dump_next = 0;
 
-  if ((cmd != CMD_LAST_STATUS) && (cmd != CMD_INVALID)) {
-    cmdStatus.clear();
+  uint32_t start, end;
+  promptRange(&start, &end, dump_next, unspec);
+
+  // must handle end after start in case start changed
+  end = if_unspec(end, start + 0xff);
+
+  dump_next = dumpBlock(start, end);
+}
+
+void cmd_erase() {
+  uint32_t start, end;
+  promptRange(&start, &end, unspec, unspec, true);
+
+  if (start == unspec || end == unspec) {
+    printf("Erase requires explicit start, end\r\n");
+  } else {
+    printRetStatus(prom.erase(start, end));
   }
+}
 
-  switch (cmd) {
-  case CMD_BLANK:
-    erasedBlockCheck(if_unspec(start, 0), if_unspec(end, prom.end()));
-    break;
+void cmd_fill() {
+  uint32_t start, end, val;
+  promptRangeValue(&start, &end, &val, unspec, unspec, unspec, true);
 
-  case CMD_CHECKSUM:
-    start = if_unspec(start, 0);
-    end = if_unspec(end, prom.end());
-    w = checksumBlock(start, end);
-    printf("Checksum ");
-    printWord(start);
-    printf("-");
-    printWord(end);
-    printf(" = ");
-    printWord(w);
-    printf("\n");
-    break;
-
-  case CMD_DUMP:
-    start = if_unspec(start, dump_next);
-    dump_next = dumpBlock(start, if_unspec(end, start + 0xff));
-    break;
-
-  case CMD_ERASE:
-    if (start == unspec || end == unspec) {
-      printf("Erase requires explicit start, end\n");
-    } else {
-      printRetStatus(prom.erase(start, end));
-    }
-    break;
-
-  case CMD_FILL:
-    if (start == unspec || end == unspec || val == unspec) {
-      printf("Fill requires explicit start, end and value\n");
-    } else {
-      prom.resetDebugStats();
-      fillBlock(start, end, (byte)val);
-    }
-    break;
-
-  case CMD_INFO:
-    prom.printDebugStats();
-    break;
-
-  case CMD_LOCK:
-    printf("Writing the lock code to enable Software Write Protect mode: ");
-    printRetStatus(prom.enableSoftwareWriteProtect());
-    break;
-
-  case CMD_POKE:
+  if (start == unspec || end == unspec || val == unspec) {
+    printf("Fill requires explicit start, end and value\r\n");
+  } else {
     prom.resetDebugStats();
-    pokeBytes(line + 1);
-    break;
-
-  case CMD_READ:
-    start = if_unspec(start, 0);
-    end = if_unspec(end, prom.end());
-    if (xmodem.SendFile(start, end - start + 1)) {
-      cmdStatus.info("Send complete.");
-      cmdStatus.setValueDec(0, "NumBytes", end - start + 1);
-    }
-    break;
-
-  case CMD_UNLOCK:
-    printf("Writing the unlock code to disable Software Write Protect mode: ");
-    printRetStatus(prom.disableSoftwareWriteProtect());
-    break;
-
-  case CMD_WRITE:
-    prom.resetDebugStats();
-    start = if_unspec(start, 0);
-    // numBytes = xmodem.ReceiveFile(start);
-    numBytes = xmodem.TestReceiveFile(start);
-    if (numBytes) {
-      cmdStatus.info("Success writing to EEPROM device.");
-      cmdStatus.setValueDec(0, "NumBytes", numBytes);
-    } else {
-      xmodem.Cancel();
-      // printf("not enough bytes: %d\n", numBytes);
-    }
-    break;
-
-  case CMD_ZAP:
-    prom.resetDebugStats();
-    zapTest(if_unspec(start, 0));
-    break;
-
-#ifdef ENABLE_DEBUG_COMMANDS
-  case CMD_SCAN:
-    scanBlock(if_unspec(start, 0), if_unspec(end, prom.end()));
-    break;
-  case CMD_GO_ADDR:
-    goToAddr(if_unspec(start, 0));
-
-  case CMD_TEST:
-    testAddr(if_unspec(start, 0));
-    break;
-
-  case CMD_PATTERN_FILL:
-    patternFill();
-    break;
-#endif /* ENABLE_DEBUG_COMMANDS */
-
-  case CMD_LAST_STATUS:
-    printf("Status of last command:\n");
-    break;
-
-  default:
-    printf("TommyPROM ");
-    printf(MY_VERSION);
-    printf(" - ");
-    printf("%s\n", prom.getName());
-    printf("\n");
-    printf("Valid commands are:\n");
-    printf("  Bsssss eeeee    - Check to see if device range is Blank/erased "
-           "(all FF)\n");
-    printf("  Csssss eeeee    - Compute Checksum from device\n");
-    printf("  Dsssss eeeee    - Dump bytes from device to terminal\n");
-    printf("  Esssss eeeee    - Erase address range on device (needed for some "
-           "Flash)\n");
-    printf("  Fsssss eeeee dd - Fill block on device with fixed value\n");
-    printf("  I               - Print debug Info\n");
-    printf("  L               - Lock (enable) device Software Data "
-           "Protection\n");
-    printf("  Psssss dd dd... - Poke (write) values to device (up to 32 "
-           "values)\n");
-    printf(
-        "  Rsssss eeeee    - Read from device and save to XMODEM CRC file\n");
-    printf("  U               - Unlock (disable) device Software Data "
-           "Protection\n");
-    printf("  Wsssss          - Write to device from XMODEM CRC file\n");
-    printf("  Zsssss          - Zap (burn) a 32 byte test pattern\n");
-#ifdef ENABLE_DEBUG_COMMANDS
-    printf("\n");
-    printf("  Gsssss          - go to address\n");
-    printf("  Ssssss eeeee    - Scan addresses (read each 10x)\n");
-    printf("  Tsssss          - Test read address (read 100x)\n");
-    printf("  !               - Fill entire device with a test pattern\n");
-#endif /* ENABLE_DEBUG_COMMANDS */
-    break;
+    fillBlock(start, end, (byte)val);
   }
+}
 
-  if (!cmdStatus.isClear() || (cmd == CMD_LAST_STATUS)) {
-    printf("\n");
-    cmdStatus.printStatus();
+void cmd_info() { prom.printDebugStats(); }
+
+void cmd_lock() {
+  printf("Writing the lock code to enable Software Write Protect mode: ");
+  printRetStatus(prom.enableSoftwareWriteProtect());
+}
+
+void cmd_poke() {
+  prom.resetDebugStats();
+  printf("Enter address then data in the format [sssss dd dd...]: ");
+  pokeBytes(readAndGetCursor());
+}
+
+void cmd_read() {
+  uint32_t start, end, numBytes;
+  promptRange(&start, &end, 0, prom.end());
+
+  if (xmodem.SendFile(start, end - start + 1)) {
+    cmdStatus.info("Send complete.");
+    cmdStatus.setValueDec(0, "NumBytes", end - start + 1);
+  }
+}
+
+void cmd_unlock() {
+  printf("Writing the unlock code to disable Software Write Protect mode: ");
+  printRetStatus(prom.disableSoftwareWriteProtect());
+}
+
+void cmd_write() {
+  uint32_t start, size, numBytes;
+  promptStartAndSize(&start, &size, 0, prom.getSize(), true);
+
+  prom.resetDebugStats();
+
+  numBytes = xmodem.TestReceiveFile(start, size);
+
+  if (numBytes) {
+    cmdStatus.info("Success writing to EEPROM device.");
+    cmdStatus.setValueDec(0, "NumBytes", numBytes);
+  } else {
+    xmodem.Cancel();
+  }
+}
+
+void cmd_zap() {
+  uint32_t addr;
+  promptAddr(&addr, 0);
+
+  prom.resetDebugStats();
+  zapTest(addr);
+}
+
+void cmd_scan() {
+  uint32_t start, end;
+  promptRange(&start, &end, 0, prom.end());
+  scanBlock(start, end);
+}
+
+void cmd_go_addr() {
+  uint32_t addr;
+  promptAddr(&addr, 0);
+  goToAddr(addr);
+}
+void cmd_test() {
+  uint32_t addr;
+  promptAddr(&addr, 0);
+  testAddr(addr);
+}
+void cmd_pattern_fill() { patternFill(); }
+void cmd_last_status() {
+  printf("Status of last command:\r\n\r\n");
+  cmdStatus.printStatus();
+}
+
+static Command debug_commands[] = {
+    {'G', "Go to address", cmd_go_addr},
+    {'S', "Scan addresses (read each 10x)", cmd_scan},
+    {'T', "Test read address (read 100x)", cmd_test},
+    {'!', "Fill entire device with a test pattern", cmd_pattern_fill},
+};
+
+void debug_menu() {
+  while (true) {
+    Command *command = command_prompt(menu_commands, "Main Menu");
+    if (command && command->action)
+      command->action();
+  }
+}
+
+static Command menu_commands[] = {
+    {'B', "Check to see if device range is Blank/erased (all FF)", cmd_blank},
+    {'C', "Compute Checksum from device", cmd_checksum},
+    {'D', "Dump bytes from device to terminal", cmd_dump},
+    {'E', "Erase address range on device (needed for some Flash)", cmd_erase},
+    {'F', "Fill block on device with fixed value", cmd_fill},
+    {'I', "Print debug Info", cmd_info},
+    {'L', "Lock (enable) device Software Data Protection", cmd_lock},
+    {'P', "Poke (write) values to device (up to 32 values)", cmd_poke},
+    {'R', "Read from device and save to XMODEM CRC file", cmd_read},
+    {'U', "Unlock (disable) device Software Data Protection", cmd_unlock},
+    {'W', "Write to device from XMODEM CRC file", cmd_write},
+    {'Z', "Zap (burn) a 32 byte test pattern", cmd_zap},
+    {'O', "Other/Debug menu", debug_menu},
+    {0}};
+
+void new_loop() {
+  printf("CustomPROM - %s\r\n", prom.getName());
+
+  // Print current settings
+  // show_settings();
+  printf("\r\n");
+
+  while (true) {
+    Command *command = command_prompt(menu_commands, "Main Menu");
+    if (command && command->action)
+      command->action();
   }
 }
 
 int main() {
+  bi_decl(bi_program_description("customPROM - ROM programming tool"));
+
   setup();
+
   while (true) {
-    loop();
+    // sleep until usb is available
+    while (!stdio_usb_connected())
+      sleep_ms(100);
+    new_loop();
   }
 }

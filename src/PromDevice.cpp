@@ -76,21 +76,21 @@ void PromDevice::resetDebugStats() {
 }
 void PromDevice::printDebugStats() {
   printf("debugBlockWrites:  ");
-  printf("%u\n", debugBlockWrites);
+  printf("%u\r\n", debugBlockWrites);
   printf("debugLastAddress:  ");
-  printf("%#08X\n", debugLastAddress);
+  printf("%#08X\r\n", debugLastAddress);
   printf("debugLastExpected: ");
-  printf("%#08X\n", debugLastExpected);
+  printf("%#08X\r\n", debugLastExpected);
   printf("debugLastReadback: ");
-  printf("%#08X\n", debugLastReadback);
+  printf("%#08X\r\n", debugLastReadback);
   printf("debugRxDuplicates: ");
-  printf("%u\n", debugRxDuplicates);
+  printf("%u\r\n", debugRxDuplicates);
   printf("debugExtraChars:   ");
-  printf("%u\n", debugExtraChars);
+  printf("%u\r\n", debugExtraChars);
   printf("debugRxStarts:     ");
-  printf("%u\n", debugRxStarts);
+  printf("%u\r\n", debugRxStarts);
   printf("debugRxSyncErrors: ");
-  printf("%u\n", debugRxSyncErrors);
+  printf("%u\r\n", debugRxSyncErrors);
 }
 
 // BEGIN PRIVATE METHODS
