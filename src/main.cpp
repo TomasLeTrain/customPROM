@@ -17,10 +17,12 @@
 #include "CmdStatus.h"
 #include "Configure.h"
 #include "XModem.h"
+#include "class/cdc/cdc_device.h"
 #include "custom_stdio.hpp"
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <hardware/gpio.h>
 #include <pico/stdio.h>
 #include <pico/stdio_usb.h>
 #include <pico/time.h>
@@ -127,6 +129,7 @@ enum {
   CMD_WRITE,
   CMD_ZAP,
 
+  CMD_GO_ADDR,
   CMD_SCAN,
   CMD_TEST,
   CMD_PATTERN_FILL,
@@ -206,6 +209,9 @@ byte parseCommand(char c) {
 
   case 's':
     cmd = CMD_SCAN;
+    break;
+  case 'g':
+    cmd = CMD_GO_ADDR;
     break;
   case 't':
     cmd = CMD_TEST;
@@ -617,6 +623,13 @@ void scanBlock(uint32_t start, uint32_t end) {
   }
 }
 
+void goToAddr(uint32_t addr) {
+  byte result = prom.readData(addr);
+  cmdStatus.info("read: ");
+  cmdStatus.setValueHex(0, "addr", addr);
+  cmdStatus.setValueHex(1, "data", result);
+}
+
 /**
  * Reads a single address in the PROM multiple times and fails
  * if all of the reads do not produce the same value.
@@ -699,9 +712,21 @@ void setup() {
   prom.begin();
 
   stdio_init_all();
+  while (!stdio_usb_connected()) {
+    // waiting to connect
+    sleep_ms(10);
+  }
+  
   stdio_set_translate_crlf(&stdio_usb,
-                           false); // Disable automatic carriage return
+                           false); // Disable automatic carriage return (in
+                                   // case of transmitting binary data?)
+
   customStdioInit();
+
+  // setup led pin
+  gpio_init(LED_PIN);
+  gpio_set_dir(LED_PIN, OUTPUT);
+  gpio_put(LED_PIN, HIGH);
 }
 
 /**
@@ -712,6 +737,9 @@ void setup() {
 char line[120];
 
 void loop() {
+  // keep led pin high while not doing any operation
+  gpio_put(LED_PIN, HIGH);
+
   uint32_t w;
   uint32_t numBytes;
 
@@ -802,12 +830,14 @@ void loop() {
   case CMD_WRITE:
     prom.resetDebugStats();
     start = if_unspec(start, 0);
-    numBytes = xmodem.ReceiveFile(start);
+    // numBytes = xmodem.ReceiveFile(start);
+    numBytes = xmodem.TestReceiveFile(start);
     if (numBytes) {
       cmdStatus.info("Success writing to EEPROM device.");
       cmdStatus.setValueDec(0, "NumBytes", numBytes);
     } else {
       xmodem.Cancel();
+      // printf("not enough bytes: %d\n", numBytes);
     }
     break;
 
@@ -820,6 +850,8 @@ void loop() {
   case CMD_SCAN:
     scanBlock(if_unspec(start, 0), if_unspec(end, prom.end()));
     break;
+  case CMD_GO_ADDR:
+    goToAddr(if_unspec(start, 0));
 
   case CMD_TEST:
     testAddr(if_unspec(start, 0));
@@ -849,8 +881,8 @@ void loop() {
            "Flash)\n");
     printf("  Fsssss eeeee dd - Fill block on device with fixed value\n");
     printf("  I               - Print debug Info\n");
-    printf(
-        "  L               - Lock (enable) device Software Data Protection\n");
+    printf("  L               - Lock (enable) device Software Data "
+           "Protection\n");
     printf("  Psssss dd dd... - Poke (write) values to device (up to 32 "
            "values)\n");
     printf(
@@ -861,6 +893,7 @@ void loop() {
     printf("  Zsssss          - Zap (burn) a 32 byte test pattern\n");
 #ifdef ENABLE_DEBUG_COMMANDS
     printf("\n");
+    printf("  Gsssss          - go to address\n");
     printf("  Ssssss eeeee    - Scan addresses (read each 10x)\n");
     printf("  Tsssss          - Test read address (read 100x)\n");
     printf("  !               - Fill entire device with a test pattern\n");

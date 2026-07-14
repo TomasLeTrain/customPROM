@@ -5,9 +5,9 @@
 #include "pico/stdlib.h"
 
 // IO lines for the EEPROM device control
-static uint WE_PIN = 1;
+static uint WE_PIN = 0;
 static uint CE_PIN = 21;
-static uint OE_PIN = 0;
+static uint OE_PIN = 1;
 
 // Set the status of the device control pins
 static void enableChip() { gpio_put(CE_PIN, LOW); }
@@ -16,15 +16,6 @@ static void enableOutput() { gpio_put(OE_PIN, LOW); }
 static void disableOutput() { gpio_put(OE_PIN, HIGH); }
 static void enableWrite() { gpio_put(WE_PIN, LOW); }
 static void disableWrite() { gpio_put(WE_PIN, HIGH); }
-
-// sleeps for at least 50 ns (assuming 125Mhz clock - 8 ns per clock cycle)
-static void sleep_ns_50() { busy_wait_at_least_cycles(50 / 8); }
-
-// sleeps for at least 200 ns (assuming 125Mhz clock - 8 ns per clock cycle)
-static void sleep_ns_200() { busy_wait_at_least_cycles(200 / 8); }
-
-// sleeps for at least 500 ns (assuming 125Mhz clock - 8 ns per clock cycle)
-static void sleep_ns_500() { busy_wait_at_least_cycles(500 / 8); }
 
 PromDeviceSST39SF::PromDeviceSST39SF(uint32_t size, uint32_t maxWriteTime,
                                      bool polling)

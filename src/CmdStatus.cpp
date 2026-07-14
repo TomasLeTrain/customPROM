@@ -77,7 +77,7 @@ void CmdStatus::printStatus()
         {
 			printf("  ");
 			printf("%s", values[ix].label);
-            printf(" =");
+            printf(" = ");
             if (values[ix].valType == VT_DEC)
             {
 				printf("%ld", values[ix].value);

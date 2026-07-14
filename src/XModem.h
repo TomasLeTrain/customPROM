@@ -22,6 +22,7 @@ class XModem
 {
   public:
     XModem(PromDevice & pd, CmdStatus & cs) : promDevice(pd), cmdStatus(cs) {}
+    uint32_t TestReceiveFile(uint32_t address);
     uint32_t ReceiveFile(uint32_t address);
     bool SendFile(uint32_t address, uint32_t fileSize);
     void Cancel();
@@ -34,6 +35,7 @@ class XModem
     uint16_t UpdateCrc(uint16_t crc, uint8_t data);
     bool StartReceive();
     int ReceivePacket(uint8_t buffer[], unsigned bufferSize, uint8_t seq, uint32_t destAddr);
+    int TestReceivePacket(uint8_t buffer[], unsigned bufferSize, uint8_t seq, uint32_t destAddr);
     void SendPacket(uint32_t address, uint8_t seq);
 };
 

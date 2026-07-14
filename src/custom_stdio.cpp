@@ -1,4 +1,5 @@
 #include "custom_stdio.hpp"
+#include <cstdio>
 #include <pico/stdio.h>
 
 const static uint STDIO_BUFFER_MAX_SIZE = 256;
@@ -9,9 +10,10 @@ static uint stdio_buffer_write = 0;
 static uint stdio_buffer_size = 0;
 
 static void checkAvailableCallback(void *ptr) {
-  uint32_t curr_char = stdio_getchar_timeout_us(100);
+  int32_t curr_char = stdio_getchar_timeout_us(0);
 
   while (curr_char != PICO_ERROR_TIMEOUT) {
+    printf("c %d; ", curr_char);
     stdio_buffer[stdio_buffer_write] = curr_char;
 
     if (stdio_buffer_size < STDIO_BUFFER_MAX_SIZE) {
@@ -23,7 +25,7 @@ static void checkAvailableCallback(void *ptr) {
 
     stdio_buffer_write = (stdio_buffer_write + 1) % STDIO_BUFFER_MAX_SIZE;
 
-    curr_char = stdio_getchar_timeout_us(100);
+    curr_char = stdio_getchar_timeout_us(0);
   }
 }
 

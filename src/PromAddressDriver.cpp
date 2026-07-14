@@ -12,9 +12,8 @@
 #include "pico/stdlib.h"
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <pico/time.h>
-
-static const uint LED_PIN = 25;
 
 // shift registers for addrs higher than 12
 static const uint SHIFT_ADDR_CLK = 2;
@@ -33,7 +32,7 @@ void PromAddressDriver::begin() {
   gpio_set_dir(SHIFT_ADDR_DATA, OUTPUT);
   gpio_put(SHIFT_ADDR_DATA, LOW);
 
-  for (int i = 0; i < sizeof(ADDR_MAP) / sizeof(ADDR_MAP[0]); i++) {
+  for (uint i = 0; i < sizeof(ADDR_MAP) / sizeof(ADDR_MAP[0]); i++) {
     gpio_init(ADDR_MAP[i]);
     gpio_set_dir(ADDR_MAP[i], OUTPUT);
   }
@@ -49,8 +48,13 @@ void PromAddressDriver::begin() {
 // the upper bits on the extened address pins.
 void PromAddressDriver::setAddress(uint32_t address) {
   size_t num_addr_pins = sizeof(ADDR_MAP) / sizeof(ADDR_MAP[0]);
-  byte shift_addr = (address >> num_addr_pins) & 0xff;
 
+  // update all direct addr pins
+  for (uint i = 0; i < num_addr_pins; i++) {
+    gpio_put(ADDR_MAP[i], (address >> i) & 1);
+  }
+
+  byte shift_addr = (address >> num_addr_pins) & 0xff;
   static byte lastShift = 0xff;
 
   if (shift_addr != lastShift) {
@@ -58,7 +62,7 @@ void PromAddressDriver::setAddress(uint32_t address) {
     lastShift = shift_addr;
   }
 
-  gpio_put(LED_PIN, (address & 0x100) != 0);
+  gpio_put(LED_PIN, (address & 0x400) == 0);
 }
 
 void PromAddressDriver::setShiftAddress(byte addr) {
@@ -70,10 +74,17 @@ void PromAddressDriver::setShiftAddress(byte addr) {
     // Set the data bit
     gpio_put(SHIFT_ADDR_DATA, addr & 0x80);
 
+    // sleep for setup time
+    sleep_ns_500();
+
     // Toggle the clock high then low
     gpio_put(SHIFT_ADDR_CLK, HIGH);
-    sleep_us(3);
+    sleep_ns_500();
     gpio_put(SHIFT_ADDR_CLK, LOW);
+
+    // hold data for a slight amount of time after
+    sleep_ns_200();
+
     addr <<= 1;
   }
 

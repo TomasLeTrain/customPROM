@@ -38,6 +38,77 @@ enum {
 
 enum { RX_OK, RX_ERROR, RX_IGNORE };
 
+uint32_t XModem::TestReceiveFile(uint32_t address) {
+  uint8_t buffer[PKTLEN];
+  int c;
+  uint8_t seq = 1;
+  uint32_t numBytes = 0;
+  bool complete = false;
+  int status;
+
+#ifdef XMODEM_CRC_PROTOCOL
+  printf("Send the image file using XMODEM CRC\n");
+#else
+  printf("Send the image file using XMODEM\n");
+#endif
+  if (!StartReceive()) {
+    cmdStatus.error("Timeout waiting for transfer to start.");
+    // printf("Timeout waiting for transfer to start.\n");
+    return 0;
+  }
+
+  while (!complete) {
+    if ((c = GetChar()) < 0) {
+      cmdStatus.error("Timeout waiting for start of next packet.");
+      cmdStatus.setValueDec(0, "seq", seq);
+      // printf("Timeout waiting for start of next packet.\n");
+      return 0;
+    }
+
+    switch (c) {
+    case XMDM_SOH:
+      // Start of a packet
+      status = TestReceivePacket(buffer, PKTLEN, seq, address);
+      if (status == RX_OK) {
+        // Good packet - advance the buffer
+        numBytes += PKTLEN;
+        address += PKTLEN;
+        ++seq;
+      } else if (status == RX_ERROR) {
+        // printf("RX_ERROR\n");
+        return 0;
+      }
+      // else ignore the duplicate packet
+      break;
+
+    case XMDM_EOT:
+      // End of transfer
+      printf("sending XMDM_ACK for XMDM_EOT");
+      putchar(XMDM_ACK);
+      complete = true;
+      break;
+
+    case XMDM_CAN:
+    case XMDM_ESC:
+      // Cancel from sender
+      cmdStatus.error("Transfer canceled by sender.");
+      cmdStatus.setValueDec(0, "seq", seq);
+      return 0;
+      break;
+
+    default:
+      // Fail the transfer on anything else
+      cmdStatus.error("Unexpected character received waiting for next packet.");
+      cmdStatus.setValueDec(0, "char", c);
+      cmdStatus.setValueDec(1, "seq", seq);
+      return 0;
+      break;
+    }
+  }
+
+  return numBytes;
+}
+
 uint32_t XModem::ReceiveFile(uint32_t address) {
   uint8_t buffer[PKTLEN];
   int c;
@@ -53,6 +124,7 @@ uint32_t XModem::ReceiveFile(uint32_t address) {
 #endif
   if (!StartReceive()) {
     cmdStatus.error("Timeout waiting for transfer to start.");
+    // printf("Timeout waiting for transfer to start.\n");
     return 0;
   }
 
@@ -60,6 +132,7 @@ uint32_t XModem::ReceiveFile(uint32_t address) {
     if ((c = GetChar()) < 0) {
       cmdStatus.error("Timeout waiting for start of next packet.");
       cmdStatus.setValueDec(0, "seq", seq);
+      // printf("Timeout waiting for start of next packet.\n");
       return 0;
     }
 
@@ -73,6 +146,7 @@ uint32_t XModem::ReceiveFile(uint32_t address) {
         address += PKTLEN;
         ++seq;
       } else if (status == RX_ERROR) {
+        // printf("RX_ERROR\n");
         return 0;
       }
       // else ignore the duplicate packet
@@ -161,7 +235,10 @@ bool XModem::SendFile(uint32_t address, uint32_t fileSize) {
 void XModem::Cancel() {
   // Send a cancel and then eat input until the line is quiet for 3 seconds.
   putchar(XMDM_CAN);
-  while (GetChar(3000) != -1) {
+  // printf("canceled!\n");
+  int c;
+  while ((c = GetChar(3000)) != -1) {
+    // printf("got char: %c!\n", c);
   }
 }
 
@@ -169,9 +246,13 @@ void XModem::Cancel() {
 int XModem::GetChar(int msWaitTime) {
   msWaitTime *= 4;
   do {
-    if (customStdioAvailable())
-      return customStdioRead();
-    sleep_ms(250);
+    int stdioAvailable = customStdioAvailable();
+    if (stdioAvailable > 0) {
+      int curr_char = customStdioRead();
+      printf("gc %d, %d\n", stdioAvailable, curr_char);
+      return curr_char;
+    }
+    sleep_us(250);
   } while (msWaitTime--);
 
   return -1;
@@ -233,6 +314,7 @@ int XModem::ReceivePacket(uint8_t buffer[], unsigned bufferSize, uint8_t seq,
       cmdStatus.error("Timeout waiting for next packet char.");
       cmdStatus.setValueDec(0, "seq", seq);
       putchar(XMDM_CAN);
+      // printf("Timeout waiting for next packet char %d\n.", seq);
       return RX_ERROR;
     }
     buffer[ix] = (uint8_t)c;
@@ -279,6 +361,7 @@ int XModem::ReceivePacket(uint8_t buffer[], unsigned bufferSize, uint8_t seq,
       cmdStatus.setValueHex(3, "calcCrc", calcCrc);
       cmdStatus.setValueHex(4, "rxCrc", rxCrc);
       putchar(XMDM_CAN);
+      // printf("rx sync error %d.\n", seq);
       return RX_ERROR;
     }
   }
@@ -301,14 +384,123 @@ int XModem::ReceivePacket(uint8_t buffer[], unsigned bufferSize, uint8_t seq,
     cmdStatus.setValueHex(3, "calcCrc", calcCrc);
     cmdStatus.setValueHex(4, "rxCrc", rxCrc);
     putchar(XMDM_CAN);
+    // printf("Bad CRC or sequence number seq:%d rxSeq1:%d rxSeq2:%d calcCrc:%d
+    // "
+    //        "rxCrc:%d.\n",
+    //        seq, rxSeq1, rxSeq2, calcCrc, rxCrc);
     return RX_ERROR;
   } else {
     // The data is good.  Process the packet then ACK it to the sender.
     if (!promDevice.writeData(buffer, bufferSize, destAddr)) {
       cmdStatus.error("Write failed");
       cmdStatus.setValueHex(0, "address", destAddr);
+      // printf("rx error somehow? %d.\n", seq);
       return RX_ERROR;
     }
+    putchar(XMDM_ACK);
+  }
+
+  return RX_OK;
+}
+
+int XModem::TestReceivePacket(uint8_t buffer[], unsigned bufferSize,
+                              uint8_t seq, uint32_t destAddr) {
+  int c;
+  uint8_t rxSeq1, rxSeq2;
+  uint16_t calcCrc = 0;
+  uint16_t rxCrc;
+
+  rxSeq1 = (uint8_t)GetChar();
+  rxSeq2 = (uint8_t)GetChar();
+
+  for (unsigned ix = 0; (ix < bufferSize); ix++) {
+    if ((c = GetChar()) < 0) {
+      // If the read times out then fail this packet.  Note that this check
+      // isn't done for the sequence and CRC.  If they timeout then the values
+      // won't match so there is not point in the extra code to check for the
+      // error.  The worst that will happen is that the transfer will need to
+      // wait 3 timeouts before realizing that something is wrong.
+      cmdStatus.error("Timeout waiting for next packet char.");
+      cmdStatus.setValueDec(0, "seq", seq);
+      putchar(XMDM_CAN);
+      // printf("Timeout waiting for next packet char %d\n.", seq);
+      return RX_ERROR;
+    }
+    buffer[ix] = (uint8_t)c;
+    calcCrc = UpdateCrc(calcCrc, buffer[ix]);
+  }
+
+#ifdef XMODEM_CRC_PROTOCOL
+  rxCrc = ((uint16_t)GetChar()) << 8;
+  rxCrc |= GetChar();
+#else
+  rxCrc = GetChar();
+#endif
+
+  // At this point in the code, there should not be anything in the receive
+  // buffer because the sender has just sent a complete packet and is waiting on
+  // a response. If the XModem transfer is not started quickly on the host side,
+  // TeraTerm seems to buffer the NAK character that starts the transfer and use
+  // it as an indication that the first packet should be sent again.  That can
+  // cause the Arduino's 64 byte buffer to overflow and gets the transfer out of
+  // sync.  The normal processing will detect the first packet and will process
+  // it correctly, but the partial packet in the buffer will cause the
+  // processing of the next packet to fail.
+  sleep_ms(10);
+  if (customStdioAvailable()) {
+    ++promDevice.debugRxSyncErrors;
+    if (seq == 1) {
+      // If any characters are in the buffer after the first packet, quietly eat
+      // them to get back on a packet boundary and send a NAK to cause a
+      // retransmit of the packet.
+      while (customStdioAvailable() > 0) {
+        sleep_ms(1);
+        customStdioRead();
+        ++promDevice.debugExtraChars;
+      }
+      sleep_ms(1);
+      putchar(XMDM_NAK);
+      return RX_IGNORE;
+    } else {
+      // Sync issues shouldn't happen at any other time so fail the transfer.
+      cmdStatus.error("RX sync error.");
+      cmdStatus.setValueDec(0, "seq", seq);
+      cmdStatus.setValueDec(1, "rxSeq1", rxSeq1);
+      cmdStatus.setValueDec(2, "rxSeq2", rxSeq2);
+      cmdStatus.setValueHex(3, "calcCrc", calcCrc);
+      cmdStatus.setValueHex(4, "rxCrc", rxCrc);
+      putchar(XMDM_CAN);
+      // printf("rx sync error %d.\n", seq);
+      return RX_ERROR;
+    }
+  }
+
+  if ((calcCrc == rxCrc) && (rxSeq1 == seq - 1) &&
+      ((rxSeq1 ^ rxSeq2) == 0xff)) {
+    // Resend of previously processed packet.
+    sleep_ms(10);
+    ++promDevice.debugRxDuplicates;
+    putchar(XMDM_ACK);
+    return RX_IGNORE;
+  } else if ((calcCrc != rxCrc) || (rxSeq1 != seq) ||
+             ((rxSeq1 ^ rxSeq2) != 0xff)) {
+    // Fail if the CRC or sequence number is not correct or if the two received
+    // sequence numbers are not the complement of one another.
+    cmdStatus.error("Bad CRC or sequence number.");
+    cmdStatus.setValueDec(0, "seq", seq);
+    cmdStatus.setValueDec(1, "rxSeq1", rxSeq1);
+    cmdStatus.setValueDec(2, "rxSeq2", rxSeq2);
+    cmdStatus.setValueHex(3, "calcCrc", calcCrc);
+    cmdStatus.setValueHex(4, "rxCrc", rxCrc);
+    putchar(XMDM_CAN);
+    // printf("Bad CRC or sequence number seq:%d rxSeq1:%d rxSeq2:%d calcCrc:%d
+    // "
+    //        "rxCrc:%d.\n",
+    //        seq, rxSeq1, rxSeq2, calcCrc, rxCrc);
+    return RX_ERROR;
+  } else {
+    // The data is good.  Process the packet then ACK it to the sender.
+    printf("sending XMDM_ACK for packet");
     putchar(XMDM_ACK);
   }
 

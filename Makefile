@@ -13,6 +13,10 @@ flash : build/$(PROJECT).uf2
 	picotool load $<
 	picotool reboot
 
+flash_force : build/$(PROJECT).uf2
+	picotool load -f $<
+	# picotool reboot
+
 build/$(PROJECT).uf2 build/$(PROJECT).elf: build FORCE
 	$(MAKE) -C build
 	$(TOOLCHAIN_PREFIX)size build/$(PROJECT).elf
@@ -21,7 +25,6 @@ build/$(PROJECT).uf2 build/$(PROJECT).elf: build FORCE
 disasm: build/$(PROJECT).elf
 	$(TOOLCHAIN_PREFIX)objdump -C -S build/$(PROJECT).elf
 
-# cmake -B build -DCMAKE_VERBOSE_MAKEFILE=ON -DPICO_BOARD=$(BOARD)
 build:
 	cmake -B build -DPICO_BOARD=$(BOARD)
 

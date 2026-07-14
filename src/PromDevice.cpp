@@ -4,7 +4,7 @@
 #include <hardware/gpio.h>
 
 // data_map[bit] = pin
-const int DATA_MAP[8] = {13, 14, 15, 16, 17, 18, 19, 20};
+const int DATA_MAP[8] = {15, 14, 13, 20, 19, 18, 17, 16};
 
 PromDevice::PromDevice(uint32_t size, word blockSize, uint32_t maxWriteTime,
                        bool polling)
@@ -78,11 +78,11 @@ void PromDevice::printDebugStats() {
   printf("debugBlockWrites:  ");
   printf("%u\n", debugBlockWrites);
   printf("debugLastAddress:  ");
-  printf("0x%.8uX\n", debugLastAddress);
+  printf("%#08X\n", debugLastAddress);
   printf("debugLastExpected: ");
-  printf("0x%.8uX\n", debugLastExpected);
+  printf("%#08X\n", debugLastExpected);
   printf("debugLastReadback: ");
-  printf("0x%.8uX\n", debugLastReadback);
+  printf("%#08X\n", debugLastReadback);
   printf("debugRxDuplicates: ");
   printf("%u\n", debugRxDuplicates);
   printf("debugExtraChars:   ");
