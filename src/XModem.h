@@ -12,7 +12,6 @@
 #ifndef INCLUDE_CONFIGURE_H
 #define INCLUDE_CONFIGURE_H
 
-// #include "Arduino.h"
 #include "CmdStatus.h"
 #include "Configure.h"
 #include "xmodem.hpp"
@@ -21,10 +20,10 @@ class XModem {
 public:
   XModem(PromDevice &pd, CmdStatus &cs, XMODEM &xmodem)
       : promDevice(pd), cmdStatus(cs), xmodem(xmodem) {}
-  uint32_t TestReceiveFile(uint32_t address, uint32_t size);
-  uint32_t ReceiveFile(uint32_t address);
+
+  uint32_t TestReceiveFile(uint32_t address, uint32_t fileSize);
+  uint32_t ReceiveFile(uint32_t address, uint32_t fileSize);
   bool SendFile(uint32_t address, uint32_t fileSize);
-  void Cancel();
 
 private:
   PromDevice &promDevice;

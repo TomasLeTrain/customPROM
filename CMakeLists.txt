@@ -28,6 +28,9 @@ add_executable(${NAME}
 	${CMAKE_CURRENT_LIST_DIR}/src/PromDeviceSST28SF.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/PromDeviceSST39SF.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/XModem.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/utils.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/commands.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/command.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/main.cpp
 )
 
