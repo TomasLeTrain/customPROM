@@ -27,11 +27,12 @@ add_executable(${NAME}
 	${CMAKE_CURRENT_LIST_DIR}/src/PromDevice8755A.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/PromDeviceSST28SF.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/PromDeviceSST39SF.cpp
-	${CMAKE_CURRENT_LIST_DIR}/src/XModem.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/customProm.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/utils.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/commands.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/command.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/main.cpp
+  
 )
 
 target_include_directories(${NAME} PUBLIC ${CMAKE_CURRENT_LIST_DIR}/src)

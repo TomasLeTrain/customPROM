@@ -6,7 +6,7 @@
 // data_map[bit] = pin
 const int DATA_MAP[8] = {15, 14, 13, 20, 19, 18, 17, 16};
 
-PromDevice::PromDevice(uint32_t size, word blockSize, uint32_t maxWriteTime,
+PromDevice::PromDevice(uint32_t size, uint16_t blockSize, uint32_t maxWriteTime,
                        bool polling)
     : mSize(size), mBlockSize(blockSize), mMaxWriteTime(maxWriteTime),
       mSupportsDataPoll(polling) {}
@@ -22,7 +22,7 @@ void PromDevice::begin() {
 // Write a block of data to the device.  If the device supports block writes,
 // the data will be broken into chunks and written using the block mode.
 // Otherwise, each byte will be individually written and verified.
-bool PromDevice::writeData(byte data[], uint32_t len, uint32_t address) {
+bool PromDevice::writeData(uint8_t data[], uint32_t len, uint32_t address) {
   bool status = true;
 
   if (mBlockSize == 0) {

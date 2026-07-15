@@ -26,10 +26,9 @@ void sleep_ns_200();
 // sleeps for at least 500 ns (assuming 125Mhz clock - 8 ns per clock cycle)
 void sleep_ns_500();
 
-extern char line[120];
-
 // Read a line of data from the serial connection.
-char *readLine(char *buffer, int len);
+// returns pointer to buffer
+const char *readLine();
 
 /**
  * CLI parse functions
@@ -56,7 +55,7 @@ byte hexDigit(char c);
  * @param pointer to string with the hex value of the word (modified)
  * @return unsigned int represented by the digits
  ************************************************************/
-uint32_t getHex32(char *&pData, uint32_t defaultValue = unspec);
+uint32_t getHex32(const char *&pData, uint32_t defaultValue = unspec);
 
 void printByte(byte b);
 

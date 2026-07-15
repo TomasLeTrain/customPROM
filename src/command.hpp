@@ -2,15 +2,14 @@
 
 #include "pico/stdlib.h"
 #include "utils.h"
+#include <functional>
 #include <lfs.h>
 #include <stdio.h>
-
-typedef void (*command_action_t)();
 
 typedef struct Command {
   char key;
   const char *name;
-  command_action_t action;
+  std::function<void(void)> action;
   void print() { printf("\t%c = %s\r\n", key, name); };
 } command_t;
 

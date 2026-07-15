@@ -1,15 +1,15 @@
-#pragma once
-
 #include "utils.h"
 
 void sleep_ns_50() { busy_wait_at_least_cycles(50 / 8); }
 void sleep_ns_200() { busy_wait_at_least_cycles(200 / 8); }
 void sleep_ns_500() { busy_wait_at_least_cycles(500 / 8); }
 
-char line[120];
-
 // Read a line of data from the serial connection.
-char *readLine(char *buffer, int len) {
+// returns pointer to buffer
+const char *readLine() {
+  static const size_t len = 120;
+  static char buffer[120];
+
   for (int ix = 0; (ix < len); ix++) {
     buffer[ix] = 0;
   }
@@ -57,7 +57,7 @@ byte hexDigit(char c) {
   }
 }
 
-uint32_t getHex32(char *&pData, uint32_t defaultValue) {
+uint32_t getHex32(const char *&pData, uint32_t defaultValue) {
   uint32_t u32 = 0;
 
   while (isspace(*pData)) {

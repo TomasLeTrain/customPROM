@@ -3,6 +3,7 @@
 
 // #include "Arduino.h"
 #include "utils.h"
+#include <algorithm>
 
 /*****************************************************************************/
 /*****************************************************************************/
@@ -20,9 +21,21 @@ enum ERET { RET_OK, RET_FAIL, RET_NOT_SUPPORT };
 
 class PromDevice {
 public:
-  PromDevice(uint32_t size, word blockSize, uint32_t maxWriteTime,
+  PromDevice(uint32_t size, uint16_t blockSize, uint32_t maxWriteTime,
              bool polling);
-  bool writeData(byte data[], uint32_t len, uint32_t address);
+  bool writeData(uint8_t data[], uint32_t len, uint32_t address);
+
+  // default readData loops byte by byte - can be optimized per chip
+  virtual void readData(uint8_t data[], uint32_t len, uint32_t address) {
+    // TODO: abstract data sanitization to somewhere else?
+    uint32_t end_addr = std::min(address + len, getSize());
+
+    size_t buffer_idx = 0;
+    for (uint32_t addr = address; addr < end_addr; addr++) {
+      data[buffer_idx++] = readData(addr);
+    }
+  }
+
   byte readData(uint32_t address) { return readByte(address); }
   void resetDebugStats();
   void printDebugStats();
@@ -45,9 +58,11 @@ public:
   uint8_t debugRxStarts;      // XModem start transfer requests
   uint8_t debugRxSyncErrors;  // XModem unexpected characters after packet
 
+  virtual ~PromDevice() = default;
+
 protected:
   uint32_t mSize;      // Size of the device, in bytes
-  uint32_t mBlockSize; // Block size for page writes, zero if N/A
+  uint16_t mBlockSize; // Block size for page writes, zero if N/A
   uint32_t
       mMaxWriteTime; // Max time (in ms) to wait for write cycle to complete
   bool mSupportsDataPoll; // End of write detected by data polling
@@ -62,8 +77,6 @@ protected:
   virtual bool burnBlock(byte data[], uint32_t len, uint32_t address) {
     return false;
   }
-
-  virtual ~PromDevice() = default;
 };
 
 #endif // #define INCLUDE_PROM_DEVICE_H

@@ -16,7 +16,7 @@ Command *command_prompt(Command *items, const char *prompt, bool allow_return) {
     printf(": ");
 
     stdio_flush();
-    readLine(line, sizeof(line));
+    const char *line = readLine();
 
     if (allow_return && line[0] == 'q') {
       printf("\r\n");
@@ -56,7 +56,7 @@ int option_prompt(char options[][LFS_NAME_MAX + 1], const char *prompt,
     printf(": ");
 
     stdio_flush();
-    readLine(line, sizeof(line));
+    const char *line = readLine();
     int c = line[0];
 
     i = -1;
@@ -74,6 +74,7 @@ int option_prompt(char options[][LFS_NAME_MAX + 1], const char *prompt,
   printf("\r\n");
   return i;
 }
+
 int option_prompt(char options[][LFS_NAME_MAX + 1], const char *prompt) {
   return option_prompt(options, prompt, false);
 }

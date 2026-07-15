@@ -1,4 +1,5 @@
 #include "Configure.h"
+#include "utils.h"
 #if defined(PROM_IS_SST39SF)
 
 #include "PromAddressDriver.h"
@@ -49,6 +50,7 @@ void PromDeviceSST39SF::begin() {
 
 // Erase all 4K byte sectors containing the specified address range.
 ERET PromDeviceSST39SF::erase(uint32_t start, uint32_t end) {
+  // TODO: implement full chip reset with special code
   start >>= 12;
   end >>= 12;
   for (uint32_t sector = start; (sector <= end); sector++) {
@@ -56,6 +58,30 @@ ERET PromDeviceSST39SF::erase(uint32_t start, uint32_t end) {
   }
 
   return RET_OK;
+}
+
+// can be made faster by avoiding toggling WE/OE/CE between byte reads
+void PromDeviceSST39SF::readData(uint8_t data[], uint32_t len,
+                                 uint32_t address) {
+  uint32_t end_addr = std::min(address + len, getSize());
+
+  disableWrite();
+  enableChip();
+  enableOutput();
+
+  size_t buffer_idx = 0;
+  for (uint32_t addr = address; addr < end_addr; addr++) {
+    setAddress(addr);
+    setDataBusMode(INPUT);
+
+    // TODO: might be able to reduce even further since max read time is 70ns
+    sleep_ns_500();
+
+    data[buffer_idx++] = readDataBus();
+  }
+
+  disableOutput();
+  disableChip();
 }
 
 // BEGIN PRIVATE METHODS
