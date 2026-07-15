@@ -3,7 +3,6 @@
 #include "CustomProm.hpp"
 #include "Devices/PromDeviceSST39SF.hpp"
 #include "Utils.hpp"
-#include <functional>
 #include <pico/binary_info/code.h>
 
 void debug_menu(Commands *commands) {
@@ -15,8 +14,13 @@ void debug_menu(Commands *commands) {
        [=] { commands->cmd_pattern_fill(); }},
       {0}};
   while (true) {
-    Command *command = command_prompt(debug_commands, "Debug Menu");
-    if (command && command->action)
+    // while not doing any operation have led pin high
+    gpio_put(LED_PIN, HIGH);
+
+    Command *command = command_prompt(debug_commands, "Debug Menu", true);
+    if (!command)
+      break;
+    if (command->action)
       command->action();
   }
 }
@@ -43,8 +47,13 @@ void util_menu(Commands *commands) {
       {0}};
 
   while (true) {
-    Command *command = command_prompt(utils_commands, "Utils Menu");
-    if (command && command->action)
+    // while not doing any operation have led pin high
+    gpio_put(LED_PIN, HIGH);
+
+    Command *command = command_prompt(utils_commands, "Utils Menu", true);
+    if (!command)
+      break;
+    if (command->action)
       command->action();
   }
 }
@@ -52,13 +61,13 @@ void util_menu(Commands *commands) {
 int main() {
   bi_decl(bi_program_description("customPROM - ROM programming tool"));
 
-  CustomProm custom_prom;
-  custom_prom.promInit(new PromDeviceSST39SF(128 * 1024L, 10, true));
+  CustomProm *custom_prom = new CustomProm();
+  custom_prom->promInit(new PromDeviceSST39SF(128 * 1024L, 10, true));
 
   // Do this first so that it initializes all of the hardware pins into a
   // non-harmful state.  The Arduino or the target EEPROM could be damaged
   // if both writing to the data bus at the same time.
-  custom_prom.getProm()->begin();
+  custom_prom->getProm()->begin();
 
   // setup led pin
   gpio_init(LED_PIN);
@@ -68,13 +77,12 @@ int main() {
   stdio_init_all();
   stdio_set_translate_crlf(&stdio_usb, false);
 
-  custom_prom.xmodemInit(new XMODEM(XMode::Original));
+  custom_prom->loggerInit(new Logger(LogLevel::Debug));
 
-  // temporary
-  custom_prom.getXmodem()->set_log_level(XLogLevel::Debug);
+  custom_prom->xmodemInit(
+      new XMODEM(custom_prom->getLogger(), XMode::Original));
 
-  Commands *commands =
-      new Commands(custom_prom.getProm(), custom_prom.getXmodem());
+  Commands *commands = new Commands(custom_prom);
 
   Command menu_commands[] = {
       {'R', "Read from device", [=] { commands->cmd_read(); }},
@@ -88,11 +96,14 @@ int main() {
     while (!stdio_usb_connected())
       sleep_ms(100);
 
-    printf("CustomPROM - %s\r\n", custom_prom.getProm()->getName());
+    printf("CustomPROM - %s\r\n", custom_prom->getProm()->getName());
 
     // printf("\r\n");
 
     while (true) {
+      // while not doing any operation have led pin high
+      gpio_put(LED_PIN, HIGH);
+
       Command *command = command_prompt(menu_commands, "Main Menu");
       if (command && command->action)
         command->action();
@@ -100,4 +111,5 @@ int main() {
   }
 
   delete commands;
+  delete custom_prom;
 }

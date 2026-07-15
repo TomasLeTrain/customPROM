@@ -3,7 +3,6 @@
 #include "pico/stdlib.h"
 #include "Utils.hpp"
 #include <functional>
-#include <lfs.h>
 #include <stdio.h>
 
 typedef struct Command {
@@ -17,7 +16,7 @@ Command *command_prompt(Command *items, const char *prompt, bool allow_return);
 
 Command *command_prompt(Command *items, const char *prompt);
 
-int option_prompt(char options[][LFS_NAME_MAX + 1], const char *prompt,
+int option_prompt(char options[][256], const char *prompt,
                   bool allow_return);
 
-int option_prompt(char options[][LFS_NAME_MAX + 1], const char *prompt);
+int option_prompt(char options[][256], const char *prompt);

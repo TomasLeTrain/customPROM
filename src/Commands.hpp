@@ -9,11 +9,11 @@
 class Commands {
 public:
   CustomProm *custom_prom;
-  PromDevice *prom;
-  XMODEM *xmodem;
-  // CmdStatus *cmdStatus;
 
-  Commands(PromDevice *prom, XMODEM *xmodem) : prom(prom), xmodem(xmodem) {}
+  Commands(CustomProm *custom_prom) : custom_prom(custom_prom) {}
+
+  Logger *getLogger() { return custom_prom->getLogger(); }
+  PromDevice *getProm() { return custom_prom->getProm(); }
 
   void cmd_blank();
   void cmd_checksum();
@@ -31,7 +31,7 @@ public:
   void cmd_go_addr();
   void cmd_test();
   void cmd_pattern_fill();
-  void cmd_last_status();
+  void cmd_dump_log();
 
 private:
   const char *readAndGetCursor();

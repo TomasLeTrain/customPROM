@@ -13,9 +13,9 @@ word Commands::checksumBlock(uint32_t start, uint32_t end) {
   word checksum = 0;
 
   for (uint32_t addr = start; (addr <= end); addr += 2) {
-    word w = prom->readData(addr);
+    word w = getProm()->readData(addr);
     w <<= 8;
-    w |= prom->readData(addr + 1);
+    w |= getProm()->readData(addr + 1);
     checksum += w;
   }
 
@@ -50,7 +50,7 @@ uint32_t Commands::dumpBlock(uint32_t start, uint32_t end) {
       *pHex++ = ' ';
     }
 
-    byte data = prom->readData(addr);
+    byte data = getProm()->readData(addr);
     *pHex++ = hexMap[data >> 4];
     *pHex++ = hexMap[data & 0x0f];
     *pHex++ = ' ';
@@ -98,8 +98,9 @@ void Commands::fillBlock(uint32_t start, uint32_t end, byte val) {
   for (uint32_t addr = start; (addr <= end); addr += BLOCK_SIZE) {
     uint32_t writeLen = ((end - addr + 1) < BLOCK_SIZE) ? (end - addr + 1)
                                                         : uint32_t(BLOCK_SIZE);
-    if (!prom->writeData(block, writeLen, addr)) {
-      // cmdStatus->error("Write failed");
+    if (!getProm()->writeData(block, writeLen, addr)) {
+      getLogger()->log(LogLevel::Error, "Write failed");
+      printf("Write failed\r\n");
       return;
     }
   }
@@ -113,19 +114,21 @@ void Commands::fillBlock(uint32_t start, uint32_t end, byte val) {
  */
 void Commands::erasedBlockCheck(uint32_t start, uint32_t end) {
   for (uint32_t addr = start; (addr <= end); addr++) {
-    byte val = prom->readData(addr);
+    byte val = getProm()->readData(addr);
     if (val != 0xff) {
-      // cmdStatus->error("Block is not erased");
-      // cmdStatus->setValueHex(0, "addr", addr);
-      // cmdStatus->setValueHex(1, "value", val);
+      getLogger()->logf(LogLevel::Error,
+                        "Block is not erased addr=0x%05x value=0x%02x", addr,
+                        val);
+      printf("Block is not erased addr=0x%05x value=0x%02x\r\n", addr, val);
       return;
     }
   }
-  // cmdStatus->info("Block is erased");
+  getLogger()->log(LogLevel::Debug, "Block is erased");
+  printf("Block is erased\r\n");
 }
 
 /**
- * Write a series of bytes from the command line to the prom->
+ * Write a series of bytes from the command line to the getProm()->
  *
  * @param cursor - pointer to command line text
  */
@@ -145,26 +148,30 @@ void Commands::pokeBytes(const char *pCursor) {
   }
 
   if (byteCtr > 0) {
-    if (!prom->writeData(data, byteCtr, start)) {
-      // cmdStatus->error("Write failed");
+    if (!getProm()->writeData(data, byteCtr, start)) {
+      getLogger()->log(LogLevel::Error, "Write failed");
+      printf("Write failed\r\n");
       return;
     }
   } else {
-    // cmdStatus->error("Missing address or data");
+    getLogger()->log(LogLevel::Error, "Missing address or data");
+    printf("Missing address or data\r\n");
     return;
   }
 
   sleep_ms(100);
 
-  if (!prom->is_readback_safe()) {
+  if (!getProm()->is_readback_safe()) {
     // This chip uses the CE line for write control, so don't do the read
     // because it could cause a write operation that would corrupt the data.
     // cmdStatus->info("Poke complete");
+    getLogger()->log(LogLevel::Info, "Poke complete");
+    printf("Missing address or data\r\n");
     return;
   }
 
   for (unsigned ix = 0; ix < byteCtr; ix++) {
-    byte val = prom->readData(start + ix);
+    byte val = getProm()->readData(start + ix);
     if (val != data[ix]) {
       // cmdStatus->error("Verify failed");
       // cmdStatus->setValueHex(0, "addr", start + ix);
@@ -190,31 +197,30 @@ void Commands::zapTest(uint32_t start) {
                      0x7f, 0xbf, 0xdf, 0xef, 0xf7, 0xfb, 0xfd, 0xfe,
                      0x00, 0xff, 0x55, 0xaa, '0',  '1',  '2',  '3'};
 
-  if (!prom->writeData(testData, sizeof(testData), start)) {
-    // cmdStatus->error("Write failed");
+  if (!getProm()->writeData(testData, sizeof(testData), start)) {
+    getLogger()->log(LogLevel::Error, "Write failed");
     return;
   }
 
   sleep_ms(100);
 
-  if (!prom->is_readback_safe()) {
+  if (!getProm()->is_readback_safe()) {
     // This chip uses the CE line for write control, so don't do the read
     // because it could cause a write operation that would corrupt the data.
-    // cmdStatus->info("Write test complete");
+    printf("Write test complete\r\n");
     return;
   }
 
-  for (unsigned ix = 0; ix < sizeof(testData); ix++) {
-    byte val = prom->readData(start + ix);
+  for (uint ix = 0; ix < sizeof(testData); ix++) {
+    byte val = getProm()->readData(start + ix);
     if (val != testData[ix]) {
-      // cmdStatus->error("Verify failed");
-      // cmdStatus->setValueHex(0, "addr", start + ix);
-      // cmdStatus->setValueHex(1, "read", val);
-      // cmdStatus->setValueHex(2, "expected", testData[ix]);
+      getLogger()->logf(LogLevel::Error,
+                        "Verify failed addr=0x%05x read=0x%05x expected=0x%05x",
+                        start + ix, val, testData[ix]);
       return;
     }
   }
-  // cmdStatus->info("Write test successful");
+  printf("Write test successful\r\n");
 }
 
 void Commands::printRetStatus(ERET status) {
@@ -240,14 +246,16 @@ void Commands::printRetStatus(ERET status) {
  * @param end - end address
  */
 void Commands::scanBlock(uint32_t start, uint32_t end) {
+  bool failed = false;
+
   enum { SCAN_TESTS = 10 };
 
   for (uint32_t addr = start; (addr <= end); addr++) {
     byte values[SCAN_TESTS];
-    values[0] = prom->readData(addr);
+    values[0] = getProm()->readData(addr);
     bool fail = false;
     for (int ix = 1; (ix < SCAN_TESTS); ix++) {
-      values[ix] = prom->readData(addr);
+      values[ix] = getProm()->readData(addr);
       if (values[ix] != values[0]) {
         fail = true;
       }
@@ -260,8 +268,10 @@ void Commands::scanBlock(uint32_t start, uint32_t end) {
         printf(" ");
       }
       printf("\r\n");
-      // cmdStatus->error("Repeated reads returned different values");
-      // cmdStatus->setValueHex(0, "addr", addr);
+      getLogger()->logf(LogLevel::Error,
+                        "Repeated reads returned different values addr=0x%05x",
+                        addr);
+      printf("Repeated reads returned different values addr=0x%05x\r\n", addr);
       break;
     }
 
@@ -271,10 +281,8 @@ void Commands::scanBlock(uint32_t start, uint32_t end) {
 }
 
 void Commands::goToAddr(uint32_t addr) {
-  byte result = prom->readData(addr);
-  // cmdStatus->info("read: ");
-  // cmdStatus->setValueHex(0, "addr", addr);
-  // cmdStatus->setValueHex(1, "data", result);
+  byte result = getProm()->readData(addr);
+  printf("read: addr=0x%05x data=0x%02x\r\n", addr, result);
 }
 
 /**
@@ -284,25 +292,27 @@ void Commands::goToAddr(uint32_t addr) {
  * @param addr - address to test
  */
 void Commands::testAddr(uint32_t addr) {
+  getLogger()->clear_log();
   enum { NUM_TESTS = 100 };
 
   bool fail = false;
   byte value;
-  byte firstValue = prom->readData(addr);
+  byte firstValue = getProm()->readData(addr);
   for (int ix = 1; (ix < NUM_TESTS); ix++) {
-    value = prom->readData(addr);
+    value = getProm()->readData(addr);
     if (value != firstValue) {
       fail = true;
     }
   }
   if (fail) {
-    // cmdStatus->error("Repeated reads returned different values");
-    // cmdStatus->setValueHex(0, "addr", addr);
-    // cmdStatus->setValueHex(1, "first read", firstValue);
-    // cmdStatus->setValueHex(2, "last read", value);
+    getLogger()->logf(LogLevel::Error,
+                      "Repeated reads returned different values addr=0x%05x "
+                      "first read=0x%02x last read=0x%02x",
+                      addr, firstValue, value);
   } else {
-    // cmdStatus->info("Read test passed");
+    getLogger()->log(LogLevel::Info, "Read test passed");
   }
+  getLogger()->dump_log();
 }
 
 /**
@@ -325,10 +335,10 @@ void Commands::patternFill() {
   byte block[BLOCK_SIZE];
 
   printf("Filling with pattern from 0 to ");
-  printHex32(prom->end());
+  printHex32(getProm()->end());
   printf("...");
 
-  for (uint32_t addr = 0; (addr <= prom->end()); addr += BLOCK_SIZE) {
+  for (uint32_t addr = 0; (addr <= getProm()->end()); addr += BLOCK_SIZE) {
     for (unsigned ix = 0; (ix < BLOCK_SIZE); ix += 2) {
       if ((ix & 7) == 0) {
         block[ix] = (addr >> 16) & 0xff;
@@ -339,7 +349,7 @@ void Commands::patternFill() {
       }
     }
 
-    if (!prom->writeData(block, BLOCK_SIZE, addr)) {
+    if (!getProm()->writeData(block, BLOCK_SIZE, addr)) {
       // cmdStatus->error("Write failed");
       return;
     }
@@ -407,15 +417,17 @@ void Commands::promptAddr(uint32_t *addr, uint32_t default_addr,
 }
 
 void Commands::cmd_blank() {
+  getLogger()->log(LogLevel::Debug, "Command blank...");
   uint32_t start, end;
-  promptRange(&start, &end, 0, prom->end());
+  promptRange(&start, &end, 0, getProm()->end());
 
   erasedBlockCheck(start, end);
 }
 
 void Commands::cmd_checksum() {
+  getLogger()->log(LogLevel::Debug, "Command checksum...");
   uint32_t start, end;
-  promptRange(&start, &end, 0, prom->end());
+  promptRange(&start, &end, 0, getProm()->end());
 
   word w = checksumBlock(start, end);
   printf("Checksum ");
@@ -428,6 +440,7 @@ void Commands::cmd_checksum() {
 }
 
 void Commands::cmd_dump() {
+  getLogger()->log(LogLevel::Debug, "Command dump...");
   static uint32_t dump_next = 0;
 
   uint32_t start, end;
@@ -440,102 +453,137 @@ void Commands::cmd_dump() {
 }
 
 void Commands::cmd_erase() {
+  getLogger()->log(LogLevel::Debug, "Command erase...");
   uint32_t start, end;
   promptRange(&start, &end, unspec, unspec, true);
 
   if (start == unspec || end == unspec) {
     printf("Erase requires explicit start, end\r\n");
   } else {
-    printRetStatus(prom->erase(start, end));
+    printRetStatus(getProm()->erase(start, end));
   }
 }
 
 void Commands::cmd_fill() {
+  getLogger()->log(LogLevel::Debug, "Command fill...");
   uint32_t start, end, val;
   promptRangeValue(&start, &end, &val, unspec, unspec, unspec, true);
 
   if (start == unspec || end == unspec || val == unspec) {
     printf("Fill requires explicit start, end and value\r\n");
   } else {
-    prom->resetDebugStats();
+    getProm()->resetDebugStats();
     fillBlock(start, end, (byte)val);
   }
 }
 
-void Commands::cmd_info() { prom->printDebugStats(); }
+void Commands::cmd_info() { getProm()->printDebugStats(); }
 
 void Commands::cmd_lock() {
   printf("Writing the lock code to enable Software Write Protect mode: ");
-  printRetStatus(prom->enableSoftwareWriteProtect());
+  printRetStatus(getProm()->enableSoftwareWriteProtect());
 }
 
 void Commands::cmd_poke() {
-  prom->resetDebugStats();
+  getLogger()->log(LogLevel::Debug, "Command poke...");
+  getProm()->resetDebugStats();
   printf("Enter address then data in the format [sssss dd dd...]: ");
   pokeBytes(readAndGetCursor());
 }
 
 void Commands::cmd_read() {
+  getLogger()->log(LogLevel::Debug, "Command read...");
   uint32_t start, end, numBytes;
-  promptRange(&start, &end, 0, prom->end());
+  promptRange(&start, &end, 0, getProm()->end());
 
-  // if (xmodem->SendFile(start, end - start + 1)) {
-  if (true) {
-    // cmdStatus->info("Send complete.");
-    // cmdStatus->setValueDec(0, "NumBytes", end - start + 1);
+  uint32_t size = end - start + 1;
+
+  // read back data from device
+  custom_prom->readFileFromDevice(start, size);
+  bool send_success = custom_prom->SendFile(size);
+  if (!send_success) {
+    // TODO: handle error
   }
+  // cmdStatus->info("Send complete.");
+  // cmdStatus->setValueDec(0, "NumBytes", end - start + 1);
 }
 
 void Commands::cmd_unlock() {
   printf("Writing the unlock code to disable Software Write Protect mode: ");
-  printRetStatus(prom->disableSoftwareWriteProtect());
+  printRetStatus(getProm()->disableSoftwareWriteProtect());
 }
 
 void Commands::cmd_write() {
+  getLogger()->log(LogLevel::Debug, "Command write...");
   uint32_t start, size, numBytes;
-  promptStartAndSize(&start, &size, 0, prom->getSize(), true);
+  promptStartAndSize(&start, &size, 0, getProm()->getSize(), true);
 
-  prom->resetDebugStats();
+  getProm()->resetDebugStats();
 
-  // numBytes = xmodem->TestReceiveFile(start, size);
-  numBytes = 0;
-
-  if (numBytes) {
-    // cmdStatus->info("Success writing to EEPROM device.");
-    // cmdStatus->setValueDec(0, "NumBytes", numBytes);
-  } else {
-    // cmdStatus->info("Success writing to EEPROM device.");
-    // cmdStatus->setValueDec(0, "NumBytes", numBytes);
+  // receive file through xmodem
+  uint32_t received_size = custom_prom->ReceiveFile(size);
+  if (received_size != size) {
+    // TODO: handle error
   }
+  // write to device
+  bool write_sucessful = custom_prom->writeDeviceFromFile(start, size);
+  if (!write_sucessful) {
+    // TODO: handle error
+  }
+  // read back data from device
+  // custom_getProm()->readFileFromDevice(start, size);
+
+  // compare written data to data read from device
+  bool verify_success = custom_prom->verifyDevice(start, size);
+
+  if (!verify_success) {
+    // TODO: handle error
+    // TODO: give detailed error on where it failed
+  }
+
+  // if (numBytes) {
+  //   // cmdStatus->info("Success writing to EEPROM device.");
+  //   // cmdStatus->setValueDec(0, "NumBytes", numBytes);
+  // } else {
+  //   // cmdStatus->info("Success writing to EEPROM device.");
+  //   // cmdStatus->setValueDec(0, "NumBytes", numBytes);
+  // }
 }
 
 void Commands::cmd_zap() {
+  getLogger()->log(LogLevel::Debug, "Command zap...");
   uint32_t addr;
   promptAddr(&addr, 0);
 
-  prom->resetDebugStats();
+  getProm()->resetDebugStats();
   zapTest(addr);
 }
 
 void Commands::cmd_scan() {
+  getLogger()->log(LogLevel::Debug, "Command scan...");
   uint32_t start, end;
-  promptRange(&start, &end, 0, prom->end());
+  promptRange(&start, &end, 0, getProm()->end());
   scanBlock(start, end);
 }
 
 void Commands::cmd_go_addr() {
+  getLogger()->log(LogLevel::Debug, "Command go addr...");
   uint32_t addr;
   promptAddr(&addr, 0);
   goToAddr(addr);
 }
 
 void Commands::cmd_test() {
+  getLogger()->log(LogLevel::Debug, "Command test...");
   uint32_t addr;
   promptAddr(&addr, 0);
   testAddr(addr);
 }
-void Commands::cmd_pattern_fill() { patternFill(); }
-void Commands::cmd_last_status() {
-  printf("Status of last command:\r\n\r\n");
-  // cmdStatus->printStatus();
+void Commands::cmd_pattern_fill() {
+  getLogger()->log(LogLevel::Debug, "Pattern fill...");
+  patternFill();
+}
+void Commands::cmd_dump_log() {
+  printf("Logs:\r\n\r\n");
+  getLogger()->dump_log();
 }

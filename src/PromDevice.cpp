@@ -65,32 +65,15 @@ bool PromDevice::writeData(uint8_t data[], uint32_t len, uint32_t address) {
 }
 
 void PromDevice::resetDebugStats() {
-  debugBlockWrites = 0;
-  debugLastAddress = 0;
   debugLastExpected = 0;
   debugLastReadback = 0;
-  debugRxDuplicates = 0;
-  debugExtraChars = 0;
-  debugRxStarts = 0;
-  debugRxSyncErrors = 0;
 }
+
 void PromDevice::printDebugStats() {
-  printf("debugBlockWrites:  ");
-  printf("%u\r\n", debugBlockWrites);
-  printf("debugLastAddress:  ");
-  printf("%#08X\r\n", debugLastAddress);
-  printf("debugLastExpected: ");
   printf("%#08X\r\n", debugLastExpected);
   printf("debugLastReadback: ");
   printf("%#08X\r\n", debugLastReadback);
   printf("debugRxDuplicates: ");
-  printf("%u\r\n", debugRxDuplicates);
-  printf("debugExtraChars:   ");
-  printf("%u\r\n", debugExtraChars);
-  printf("debugRxStarts:     ");
-  printf("%u\r\n", debugRxStarts);
-  printf("debugRxSyncErrors: ");
-  printf("%u\r\n", debugRxSyncErrors);
 }
 
 // BEGIN PRIVATE METHODS

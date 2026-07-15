@@ -6,6 +6,7 @@ set(URL "https://github.com/relic-se/pico-xmodem")
 add_library(${NAME} INTERFACE)
 
 target_sources(${NAME} INTERFACE
+    ${CMAKE_CURRENT_LIST_DIR}/src/logger.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/xmodem.cpp
 )
 

@@ -66,13 +66,13 @@ void PromDeviceSST39SF::readData(uint8_t data[], uint32_t len,
   uint32_t end_addr = std::min(address + len, getSize());
 
   disableWrite();
+  setDataBusMode(INPUT);
   enableChip();
   enableOutput();
 
   size_t buffer_idx = 0;
   for (uint32_t addr = address; addr < end_addr; addr++) {
     setAddress(addr);
-    setDataBusMode(INPUT);
 
     // TODO: might be able to reduce even further since max read time is 70ns
     sleep_ns_500();

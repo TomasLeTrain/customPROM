@@ -48,14 +48,8 @@ public:
   virtual ERET erase(uint32_t start, uint32_t end) { return RET_NOT_SUPPORT; }
   virtual bool is_readback_safe() { return true; }
 
-  uint32_t debugBlockWrites;  // Number of block write operations
-  uint32_t debugLastAddress;  // Last address with an issue
   uint8_t debugLastExpected;  // Last expected readback value
   uint8_t debugLastReadback;  // Last actual readback value
-  uint32_t debugRxDuplicates; // XModem received packet duplicates
-  uint32_t debugExtraChars;   // XModem received bytes beyond first packet
-  uint8_t debugRxStarts;      // XModem start transfer requests
-  uint8_t debugRxSyncErrors;  // XModem unexpected characters after packet
 
   virtual ~PromDevice() = default;
 

@@ -20,7 +20,7 @@ Command *command_prompt(Command *items, const char *prompt, bool allow_return) {
 
     if (allow_return && line[0] == 'q') {
       printf("\r\n");
-      return NULL;
+      return nullptr;
     }
 
     i = 0;
@@ -39,8 +39,7 @@ Command *command_prompt(Command *items, const char *prompt) {
   return command_prompt(items, prompt, false);
 }
 
-int option_prompt(char options[][LFS_NAME_MAX + 1], const char *prompt,
-                  bool allow_return) {
+int option_prompt(char options[][256], const char *prompt, bool allow_return) {
   int i;
   while (true) {
     // Print prompt and command list
@@ -75,6 +74,6 @@ int option_prompt(char options[][LFS_NAME_MAX + 1], const char *prompt,
   return i;
 }
 
-int option_prompt(char options[][LFS_NAME_MAX + 1], const char *prompt) {
+int option_prompt(char options[][256], const char *prompt) {
   return option_prompt(options, prompt, false);
 }

@@ -1,8 +1,5 @@
 #include "xmodem.hpp"
 
-#include "pico/malloc.h"
-#include "pico/printf.h"
-#include "pico/stdlib.h"
 #include <cstdint>
 #include <cstdlib>
 #include <stdio.h>
@@ -18,31 +15,32 @@ const uint8_t XMODEM_CAN = 0x18;
 const uint8_t XMODEM_SUB = 0x1a;
 const uint8_t XMODEM_CRC = 'C';
 
-XMODEM::XMODEM() {
+XMODEM::XMODEM(Logger *logger) {
   // Setup log buffer
-  memset(this->log_buffer, 0x00, XMODEM_LOGSIZE);
-  this->log_index = 0;
+  this->logger = logger;
 
   // Reset config
   bzero(&this->config, sizeof(this->config));
+}
+
+XMODEM::XMODEM(Logger *logger, const XConfig config) : XMODEM(logger) {
+  this->set_config(config);
 };
 
-XMODEM::XMODEM(const XConfig config) : XMODEM() { this->set_config(config); };
-
-XMODEM::XMODEM(XMode mode) : XMODEM() {
+XMODEM::XMODEM(Logger *logger, XMode mode) : XMODEM(logger) {
   bzero(&this->config, sizeof(this->config));
   this->set_mode(mode);
-};
+}
 
-XMODEM::~XMODEM() {};
+XMODEM::~XMODEM() {}
 
 // Configuration
 
 void XMODEM::set_config(const XConfig config) {
   bcopy(&config, &this->config, sizeof(this->config));
-};
+}
 
-XConfig XMODEM::get_config() const { return this->config; };
+XConfig XMODEM::get_config() const { return this->config; }
 
 void XMODEM::set_mode(XMode mode) {
   switch (mode) {
@@ -57,15 +55,11 @@ void XMODEM::set_mode(XMode mode) {
     this->config.use_escape = false;
     break;
   }
-};
-
-void XMODEM::set_log_level(XLogLevel level) { this->config.log_level = level; };
-
-XLogLevel XMODEM::get_log_level() const { return this->config.log_level; };
+}
 
 void XMODEM::set_escaping(bool use_escape) {
   this->config.use_escape = use_escape;
-};
+}
 
 bool XMODEM::get_escaping() const { return this->config.use_escape; };
 
@@ -76,92 +70,14 @@ void XMODEM::print_config() {
   if (this->config.use_crc)
     printf("\tCRC Required: %s\r\n", this->config.require_crc ? "yes" : "no");
   printf("\tEscaping: %s\r\n", this->config.use_escape ? "on" : "off");
-  printf("\tLog level: %s\r\n", this->config.get_log_level_name());
   printf("\r\n");
-};
-
-// Logging
-
-void XMODEM::clear_log() {
-  this->log_buffer[0] = 0;
-  this->log_index = 0;
-};
-
-void XMODEM::dump_log() {
-  if (!this->log_index)
-    return;
-  puts(this->log_buffer);
-};
-
-void XMODEM::log(const char *message) { this->log(XLogLevel::Fatal, message); };
-
-void XMODEM::log(XLogLevel level, const char *message) {
-  if (!this->is_log_level(level))
-    return;
-
-  if (this->log_index + strlen(message) + 3 >= XMODEM_LOGSIZE) {
-    this->log_index = XMODEM_LOGSIZE;
-    return;
-  }
-
-  strcpy(this->log_buffer + this->log_index, message);
-  this->log_index += strlen(message);
-
-  // Add new line and null terminator
-  this->log_buffer[this->log_index++] = '\r';
-  this->log_buffer[this->log_index++] = '\n';
-  this->log_buffer[this->log_index] = 0;
-};
-
-void XMODEM::logf(const char *message, ...) {
-  va_list args;
-  va_start(args, message);
-  this->_logf(XLogLevel::Fatal, message, args);
-  va_end(args);
-};
-
-void XMODEM::logf(XLogLevel level, const char *message, ...) {
-  va_list args;
-  va_start(args, message);
-  this->_logf(level, message, args);
-  va_end(args);
-};
-
-void XMODEM::_logf(XLogLevel level, const char *message, va_list args) {
-  if (!this->is_log_level(level))
-    return;
-
-  // BUG: Calculating strlen before formatting message
-  if (this->log_index + strlen(message) + 3 >= XMODEM_LOGSIZE) {
-    this->log_index = XMODEM_LOGSIZE;
-    return;
-  }
-
-  int result;
-  result = vsnprintf(this->log_buffer + this->log_index,
-                     XMODEM_LOGSIZE - this->log_index - 3, message, args);
-  if (result <= 0)
-    return;
-
-  while (this->log_buffer[this->log_index] != 0) {
-    this->log_index++;
-  }
-
-  // Add new line and null terminator
-  this->log_buffer[this->log_index++] = '\r';
-  this->log_buffer[this->log_index++] = '\n';
-  this->log_buffer[this->log_index] = 0;
-};
-
-bool XMODEM::is_log_level(XLogLevel level) {
-  return level <= this->config.log_level;
-};
-
+}
 // Send
 
 bool XMODEM::send(uint8_t *buffer, size_t size) {
   return this->send(buffer, size, 30000, 10000);
-};
+}
+
 bool XMODEM::send(uint8_t *buffer, size_t size, uint wait_timeout,
                   uint read_timeout) {
   bool use_crc = false;
@@ -173,7 +89,7 @@ bool XMODEM::send(uint8_t *buffer, size_t size, uint wait_timeout,
   absolute_time_t timeout = make_timeout_time_ms(wait_timeout);
   while (true) {
     if (absolute_time_diff_us(timeout, get_absolute_time()) > 0) {
-      this->log(XLogLevel::Warning, "Timeout");
+      logger->log(LogLevel::Warning, "Timeout");
       result = false;
       break;
     }
@@ -184,21 +100,21 @@ bool XMODEM::send(uint8_t *buffer, size_t size, uint wait_timeout,
 
     if (c == XMODEM_CRC) {
       use_crc = true;
-      this->log(XLogLevel::Info, "CRC enabled");
+      logger->log(LogLevel::Info, "CRC enabled");
       break;
     } else if (c == XMODEM_NAK) {
       if (this->config.use_crc && this->config.require_crc) {
-        this->log("Host must be configured for CRC-16");
+        logger->log("Host must be configured for CRC-16");
         result = false;
         break;
       }
       use_crc = false;
-      this->log(XLogLevel::Info, "CRC disabled");
+      logger->log(LogLevel::Info, "CRC disabled");
       break;
     } else if (c != XMODEM_BS) {
-      this->logf(XLogLevel::Info,
-                 "Unexpected character %02X received - expected %02X or %02X",
-                 c, XMODEM_CRC, XMODEM_NAK);
+      logger->logf(LogLevel::Info,
+                   "Unexpected character %02X received - expected %02X or %02X",
+                   c, XMODEM_CRC, XMODEM_NAK);
     }
   }
 
@@ -206,7 +122,7 @@ bool XMODEM::send(uint8_t *buffer, size_t size, uint wait_timeout,
   if (result) {
     for (i = 0; (i + 1) * XMODEM_BLOCKSIZE <= size; i++) {
       if (!this->send_packet(buffer, size, i, use_crc, read_timeout)) {
-        this->log(XLogLevel::Warning, "Packet transmission failed");
+        logger->log(LogLevel::Warning, "Packet transmission failed");
         result = false;
         break;
       }
@@ -232,7 +148,7 @@ bool XMODEM::send(uint8_t *buffer, size_t size, uint wait_timeout,
       }
     } while (++i < 2000);
     if (i >= 2000) {
-      this->log(XLogLevel::Error, "EOT Timeout");
+      logger->log(LogLevel::Error, "EOT Timeout");
       result = false;
     }
   }
@@ -240,29 +156,28 @@ bool XMODEM::send(uint8_t *buffer, size_t size, uint wait_timeout,
   if (!result)
     this->abort();
 
-  this->dump_log();
   return result;
-};
+}
 
 bool XMODEM::send_packet(uint8_t *buffer, size_t size, uint block) {
   return this->send_packet(buffer, size, block, this->config.use_crc);
-};
+}
 
 bool XMODEM::send_packet(uint8_t *buffer, size_t size, uint block,
                          bool use_crc) {
   return this->send_packet(buffer, size, block, use_crc, 1000);
-};
+}
 
 bool XMODEM::send_packet(uint8_t *buffer, size_t size, uint block, bool use_crc,
                          uint timeout_us) {
   return this->send_packet(buffer, size, block, use_crc, timeout_us, 10);
-};
+}
 
 bool XMODEM::send_packet(uint8_t *buffer, size_t size, uint block, bool use_crc,
                          uint timeout_us, uint8_t attempts) {
   size_t start = block * XMODEM_BLOCKSIZE;
   if (start > size) {
-    this->log(XLogLevel::Fatal, "Packet index in excess of data");
+    logger->log(LogLevel::Fatal, "Packet index in excess of data");
     return false;
   }
 
@@ -271,10 +186,9 @@ bool XMODEM::send_packet(uint8_t *buffer, size_t size, uint block, bool use_crc,
     end = size;
   size_t len = end - start;
 
-  this->logf(XLogLevel::Debug, "Sending packet %d: %04X-%04X", block + 1, start,
-             end);
+  logger->logf(LogLevel::Debug, "Sending packet %d: %04X-%04X", block + 1,
+               start, end);
 
-  // uint8_t *packet = (uint8_t *)malloc(XMODEM_BLOCKSIZE * sizeof(uint8_t));
   memcpy(packet_buffer, buffer + start, len);
 
   if (len < XMODEM_BLOCKSIZE) {
@@ -305,10 +219,10 @@ bool XMODEM::send_packet(uint8_t *buffer, size_t size, uint block, bool use_crc,
       putchar((uint8_t)(checksum >> 8));
     putchar((uint8_t)checksum);
     if (use_crc) {
-      this->logf(XLogLevel::Debug, "Checksum for packet: %04X", checksum);
+      logger->logf(LogLevel::Debug, "Checksum for packet: %04X", checksum);
     } else {
-      this->logf(XLogLevel::Debug, "Checksum for packet: %02X",
-                 checksum & 0xff);
+      logger->logf(LogLevel::Debug, "Checksum for packet: %02X",
+                   checksum & 0xff);
     }
 
     // Handle response
@@ -319,26 +233,26 @@ bool XMODEM::send_packet(uint8_t *buffer, size_t size, uint block, bool use_crc,
       break;
     } else if (c == XMODEM_CAN &&
                getchar_timeout_us(timeout_us) == XMODEM_CAN) {
-      this->log("Transmission cancelled by host");
+      logger->log("Transmission cancelled by host");
       break;
     } else if (c != XMODEM_NAK) {
-      this->logf(XLogLevel::Debug, "Unknown response %02X, retrying packet %d",
-                 c, block + 1);
+      logger->logf(LogLevel::Debug, "Unknown response %02X, retrying packet %d",
+                   c, block + 1);
     }
-    this->logf(XLogLevel::Debug, "Retrying packet %d", block + 1);
+    logger->logf(LogLevel::Debug, "Retrying packet %d", block + 1);
   }
 
   if (!result)
-    this->logf(XLogLevel::Info, "Failed to deliver packet %d", block + 1);
+    logger->logf(LogLevel::Info, "Failed to deliver packet %d", block + 1);
 
   return result;
-};
+}
 
 // Receive
 
 size_t XMODEM::receive(uint8_t *buffer, size_t size) {
   return this->receive(buffer, size, 3000000, 10000);
-};
+}
 
 size_t XMODEM::receive(uint8_t *buffer, size_t size, uint wait_timeout,
                        uint read_timeout) {
@@ -364,24 +278,25 @@ size_t XMODEM::receive(uint8_t *buffer, size_t size, uint wait_timeout,
       continue;
 
     if (c == XMODEM_EOT) {
-      this->log(XLogLevel::Info, "EOT => ACK");
+      logger->log(LogLevel::Info, "EOT => ACK");
       putchar(XMODEM_ACK);
       break;
     } else if (c == XMODEM_CAN) {
-      this->log(XLogLevel::Info, "CAN => ACK");
+      logger->log(LogLevel::Info, "CAN => ACK");
       putchar(XMODEM_ACK);
       error = true;
       break;
     } else if (c != XMODEM_SOH) {
-      this->logf(XLogLevel::Info,
-                 "Unexpected character %02X received, expected SOH or EOT", c);
+      logger->logf(LogLevel::Info,
+                   "Unexpected character %02X received, expected SOH or EOT",
+                   c);
       continue;
     }
 
-    this->logf(XLogLevel::Debug, "Got SOH for packet %d", block + 1);
+    logger->logf(LogLevel::Debug, "Got SOH for packet %d", block + 1);
 
     if ((block + 1) * XMODEM_BLOCKSIZE > size) {
-      this->log(XLogLevel::Debug, "Transmission exceeds maximum size");
+      logger->log(LogLevel::Debug, "Transmission exceeds maximum size");
       this->abort();
       error = true;
       break;
@@ -392,21 +307,20 @@ size_t XMODEM::receive(uint8_t *buffer, size_t size, uint wait_timeout,
   }
 
   if (block == 0 || error)
-    this->log(XLogLevel::Warning, "Failed to receive data");
+    logger->log(LogLevel::Warning, "Failed to receive data");
 
-  this->dump_log();
   return !error ? block * XMODEM_BLOCKSIZE : 0;
-};
+}
 
 bool XMODEM::receive_packet(uint8_t *buffer, size_t size, uint block) {
   return this->receive_packet(buffer, size, block, 10000, 100000);
-};
+}
 
 bool XMODEM::receive_packet(uint8_t *buffer, size_t size, uint block,
                             uint read_timeout, uint wait_timeout) {
   // BUG: Support partial block?
   if ((block + 1) * XMODEM_BLOCKSIZE > size) {
-    this->log(XLogLevel::Fatal, "Packet index in excess of data buffer");
+    logger->log(LogLevel::Fatal, "Packet index in excess of data buffer");
     return false;
   }
 
@@ -470,10 +384,10 @@ bool XMODEM::receive_packet(uint8_t *buffer, size_t size, uint block,
     if ((header_buffer[0] != expected_header0 ||
          header_buffer[1] != expected_header1)) {
       result = false;
-      this->logf(XLogLevel::Error,
-                 "Header mismatch: expected %d %d, received %d %d.",
-                 expected_header0, expected_header1, header_buffer[0],
-                 header_buffer[1]);
+      logger->logf(LogLevel::Error,
+                   "Header mismatch: expected %d %d, received %d %d.",
+                   expected_header0, expected_header1, header_buffer[0],
+                   header_buffer[1]);
     }
   }
 
@@ -487,13 +401,13 @@ bool XMODEM::receive_packet(uint8_t *buffer, size_t size, uint block,
     }
     if (footer_checksum != checksum) {
       result = false;
-      this->logf(XLogLevel::Error, "CRC mismatch: expected %d, received %d.",
-                 checksum, footer_checksum);
+      logger->logf(LogLevel::Error, "CRC mismatch: expected %d, received %d.",
+                   checksum, footer_checksum);
     }
   }
 
   if (result) {
-    this->log(XLogLevel::Info, "ACK");
+    logger->log(LogLevel::Info, "ACK");
     putchar(XMODEM_ACK);
 
     // Copy packet into data buffer
@@ -501,13 +415,13 @@ bool XMODEM::receive_packet(uint8_t *buffer, size_t size, uint block,
     memcpy(buffer + (block * XMODEM_BLOCKSIZE), packet_buffer,
            XMODEM_BLOCKSIZE);
   } else {
-    this->log(XLogLevel::Info, "NAK");
+    logger->log(LogLevel::Info, "NAK");
     putchar(XMODEM_NAK);
   }
 
   // TODO: Return size of block without SUB
   return result;
-};
+}
 
 void XMODEM::abort() { this->abort(8, 1000); };
 
@@ -517,11 +431,11 @@ void XMODEM::abort(uint8_t count, uint timeout) {
   }
   while (getchar_timeout_us(timeout) != PICO_ERROR_TIMEOUT) {
   }
-};
+}
 
 uint16_t XMODEM::calculate_checksum(uint16_t checksum, uint8_t value) {
   return this->calculate_checksum(checksum, value, this->config.use_crc);
-};
+}
 
 uint16_t XMODEM::calculate_checksum(uint16_t checksum, uint8_t value,
                                     bool use_crc) {
@@ -539,4 +453,4 @@ uint16_t XMODEM::calculate_checksum(uint16_t checksum, uint8_t value,
     checksum &= 0xff;
   }
   return checksum;
-};
+}
