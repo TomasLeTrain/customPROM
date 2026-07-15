@@ -37,16 +37,11 @@ add_executable(${NAME}
 target_include_directories(${NAME} PUBLIC ${CMAKE_CURRENT_LIST_DIR}/src)
 
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/lib/pico-xmodem)
-# add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/lib) # littlefs
 
 target_link_libraries(${NAME}
 	pico_stdio
 	pico_stdlib
-	# pico_rand
-	# hardware_flash
-	# hardware_sync
 	pico_xmodem
-	# littlefs
 )
 
 pico_enable_stdio_usb(${NAME} 1)
