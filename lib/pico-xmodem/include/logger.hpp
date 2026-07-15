@@ -10,7 +10,7 @@ static const char *LogLevelNames[LOGLEVEL_COUNT] = {
 
 class Logger {
 public:
-  Logger(LogLevel log_level = LogLevel::Fatal, size_t log_size = 16384);
+  Logger(LogLevel log_level = LogLevel::Error, size_t log_size = 16384);
   ~Logger();
 
   static const char *getLevelName(LogLevel level);

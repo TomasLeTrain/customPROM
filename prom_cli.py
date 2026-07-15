@@ -200,35 +200,76 @@ def upload_file(filename, ser):
     print_safe("Upload complete.")
 
 
+def receive_packet(expected_packet):
+    seq = serial_receive(1)[0]
+    seq_inv = serial_receive(1)[0]
+
+    data = serial_receive(PACKET_LEN)
+    crc = serial_receive(1)[0]
+
+    if expected_packet == seq and  0xff ^ expected_packet == seq_inv and crc == calculateCrc(list(data)):
+        return data
+    else:
+        return None
+
 def download_file(filename, ser):
     print_safe(f"Downloading -> {filename}")
 
+
     with TransferMode():
+        # clear anything before initiating transaction
+        print_safe("clearing serial")
+        clear_serial()
+
+        # initiate exchange
+        ser.write(XMDM_NAK)
 
         with open(filename, "wb") as f:
+            packet_num = 1
+            packet_received = False
+            end_of_file = False
 
             while True:
-                packet = serial_receive(1, timeout=5)
+                packet_received = False
+                # attempt to receive current packet 3 times
+                for i in range(3):
+                    header = serial_receive(1, timeout=5)
+                    if(len(header) == 0):
+                        print_safe("header timed out, trying again")
+                        continue
 
-                if packet == XMDM_EOT:
-                    ser.write(XMDM_ACK)
+                    # end of file
+                    if header == XMDM_EOT:
+                        ser.write(XMDM_ACK)
+                        end_of_file = True
+                        break
+
+                    if header == XMDM_SOH:
+                        data = receive_packet(packet_num % 256)
+                        if data:
+                            # got data
+                            f.write(data)
+                            ser.write(XMDM_ACK)
+                            packet_num += 1
+                            packet_received = True
+                            break
+                        else:
+                            # data failed, resend
+                            ser.write(XMDM_NAK)
+                            print_safe("packet not collected, trying again")
+
+                if end_of_file: break
+
+                # after 3 attempts couldn't receive file
+                if not packet_received:
+                    ser.write(XMDM_CAN)
+                    print_safe("Too many attempts, cancelling transaction")
                     break
 
-                if packet == XMDM_SOH:
-
-                    seq = serial_receive(1)[0]
-                    seq_inv = serial_receive(1)[0]
-
-                    data = serial_receive(PACKET_LEN)
-                    crc = serial_receive(1)[0]
-
-                    if seq ^ seq_inv == 0xff and crc == calculateCrc(list(data)):
-                        f.write(data)
-                        ser.write(XMDM_ACK)
-                    else:
-                        ser.write(XMDM_NAK)
-
-    print_safe("Download complete.")
+    if end_of_file:
+        print_safe("Download complete.")
+    else:
+        print_safe("Download failed")
 
 
 def command_menu(ser):

@@ -48,8 +48,8 @@ public:
   virtual ERET erase(uint32_t start, uint32_t end) { return RET_NOT_SUPPORT; }
   virtual bool is_readback_safe() { return true; }
 
-  uint8_t debugLastExpected;  // Last expected readback value
-  uint8_t debugLastReadback;  // Last actual readback value
+  uint8_t debugLastExpected; // Last expected readback value
+  uint8_t debugLastReadback; // Last actual readback value
 
   virtual ~PromDevice() = default;
 

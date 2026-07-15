@@ -27,6 +27,10 @@ const char *readLine() {
           // print sequence to visually erase character
           printf("\b \b");
         }
+      } else if ((c == '\n') || (c == '\r')) {
+        // ensure both get sent regardless of which one gets received
+        printf("\r\n");
+        buffer[ix++] = c;
       } else {
         if (ix < len - 1) {
           // normal character

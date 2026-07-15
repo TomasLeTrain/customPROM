@@ -87,6 +87,7 @@ int main() {
   Command menu_commands[] = {
       {'R', "Read from device", [=] { commands->cmd_read(); }},
       {'W', "Write to device", [=] { commands->cmd_write(); }},
+      {'L', "Dump logs", [=] { commands->cmd_dump_log(); }},
       {'U', "Utils menu", [=] { util_menu(commands); }},
       {'D', "Debug menu", [=] { debug_menu(commands); }},
       {0}};
