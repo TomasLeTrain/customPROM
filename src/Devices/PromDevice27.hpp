@@ -5,8 +5,7 @@
 #ifndef INCLUDE_PROM_DEVICE_27_H
 #define INCLUDE_PROM_DEVICE_27_H
 
-// #include "Arduino.h"
-#include "PromDevice.h"
+#include "PromDevice.hpp"
 
 /*****************************************************************************/
 /*****************************************************************************/

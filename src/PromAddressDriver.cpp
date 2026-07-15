@@ -8,7 +8,7 @@
 // This code will only work on Arduino Uno and Nano hardware.  The ports for
 // other Arduinos map to different IO pins.
 
-#include "PromAddressDriver.h"
+#include "PromAddressDriver.hpp"
 #include "pico/stdlib.h"
 #include <cstddef>
 #include <cstdint>
@@ -65,7 +65,7 @@ void PromAddressDriver::setAddress(uint32_t address) {
   gpio_put(LED_PIN, (address & 0x400) == 0);
 }
 
-void PromAddressDriver::setShiftAddress(byte addr) {
+void PromAddressDriver::setShiftAddress(uint8_t addr) {
   // Make sure the clock is low to start.
   gpio_put(SHIFT_ADDR_CLK, LOW);
 

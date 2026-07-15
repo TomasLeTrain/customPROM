@@ -18,20 +18,19 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 pico_sdk_init()
 
 add_executable(${NAME}
-	${CMAKE_CURRENT_LIST_DIR}/src/CmdStatus.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/PromAddressDriver.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/PromDevice.cpp
-	${CMAKE_CURRENT_LIST_DIR}/src/PromDevice23.cpp
-	${CMAKE_CURRENT_LIST_DIR}/src/PromDevice27.cpp
-	${CMAKE_CURRENT_LIST_DIR}/src/PromDevice28C.cpp
-	${CMAKE_CURRENT_LIST_DIR}/src/PromDevice8755A.cpp
-	${CMAKE_CURRENT_LIST_DIR}/src/PromDeviceSST28SF.cpp
-	${CMAKE_CURRENT_LIST_DIR}/src/PromDeviceSST39SF.cpp
-	${CMAKE_CURRENT_LIST_DIR}/src/customProm.cpp
-	${CMAKE_CURRENT_LIST_DIR}/src/utils.cpp
-	${CMAKE_CURRENT_LIST_DIR}/src/commands.cpp
-	${CMAKE_CURRENT_LIST_DIR}/src/command.cpp
-	${CMAKE_CURRENT_LIST_DIR}/src/main.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Devices/PromDevice23.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Devices/PromDevice27.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Devices/PromDevice28C.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Devices/PromDevice8755A.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Devices/PromDeviceSST28SF.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Devices/PromDeviceSST39SF.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/CustomProm.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Utils.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Commands.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Command.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Main.cpp
   
 )
 

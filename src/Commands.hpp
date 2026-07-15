@@ -1,13 +1,14 @@
 #pragma once
 
-#include "CmdStatus.h"
-#include "PromDevice.h"
-#include "utils.h"
+#include "CustomProm.hpp"
+#include "PromDevice.hpp"
+#include "Utils.hpp"
 #include "xmodem.hpp"
 #include <cstdint>
 
 class Commands {
 public:
+  CustomProm *custom_prom;
   PromDevice *prom;
   XMODEM *xmodem;
   // CmdStatus *cmdStatus;

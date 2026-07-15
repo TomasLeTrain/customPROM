@@ -1,8 +1,8 @@
-#include "PromDeviceSST39SF.h"
-#include "command.hpp"
-#include "commands.h"
-#include "customProm.h"
-#include "utils.h"
+#include "Command.hpp"
+#include "Commands.hpp"
+#include "CustomProm.hpp"
+#include "Devices/PromDeviceSST39SF.hpp"
+#include "Utils.hpp"
 #include <functional>
 #include <pico/binary_info/code.h>
 

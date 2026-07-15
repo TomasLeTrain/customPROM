@@ -1,4 +1,4 @@
-#include "Configure.h"
+#include "Configure.hpp"
 #if defined(PROM_IS_8755A)
 
 

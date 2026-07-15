@@ -1,7 +1,7 @@
 #ifndef INCLUDE_PROM_DEVICE_SST39SF_H
 #define INCLUDE_PROM_DEVICE_SST39SF_H
 
-#include "PromDevice.h"
+#include "PromDevice.hpp"
 
 /*****************************************************************************/
 /*****************************************************************************/

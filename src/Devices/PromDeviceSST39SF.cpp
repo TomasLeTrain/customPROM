@@ -1,8 +1,8 @@
-#include "Configure.h"
-#include "utils.h"
+#include "Configure.hpp"
+#include "Utils.hpp"
 #if defined(PROM_IS_SST39SF)
 
-#include "PromAddressDriver.h"
+#include "PromAddressDriver.hpp"
 #include "pico/stdlib.h"
 
 // IO lines for the EEPROM device control

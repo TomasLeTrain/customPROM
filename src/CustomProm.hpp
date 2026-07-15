@@ -1,7 +1,6 @@
 #pragma once
 
-#include "CmdStatus.h"
-#include "PromDevice.h"
+#include "PromDevice.hpp"
 #include "xmodem.hpp"
 
 // handles lifetime of prom and xmodem instances

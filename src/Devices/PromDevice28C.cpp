@@ -1,4 +1,4 @@
-#include "Configure.h"
+#include "Configure.hpp"
 #if defined(PROM_IS_28C)
 
 #include "PromAddressDriver.h"

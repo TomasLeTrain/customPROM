@@ -23,7 +23,7 @@
 #elif defined(PROM_IS_27)
 #include "PromDevice27.h"
 #elif defined(PROM_IS_SST39SF)
-#include "PromDeviceSST39SF.h"
+#include "Devices/PromDeviceSST39SF.hpp"
 #elif defined(PROM_IS_SST28SF)
 #include "PromDeviceSST28SF.h"
 #elif defined(PROM_IS_8755A)

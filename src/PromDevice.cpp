@@ -1,5 +1,5 @@
-#include "PromDevice.h"
-#include "Configure.h"
+#include "PromDevice.hpp"
+#include "Configure.hpp"
 #include <cstdio>
 #include <hardware/gpio.h>
 

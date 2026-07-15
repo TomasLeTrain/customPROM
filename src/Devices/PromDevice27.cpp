@@ -1,7 +1,7 @@
 // NOTE - The 27 series device support is a work in progress.  It
 //        has not been tested or documented.
 
-#include "Configure.h"
+#include "Configure.hpp"
 #if defined(PROM_IS_27)
 
 #include "PromAddressDriver.h"

@@ -1,4 +1,4 @@
-#include "command.hpp"
+#include "Command.hpp"
 
 Command *command_prompt(Command *items, const char *prompt, bool allow_return) {
   int i;
