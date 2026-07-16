@@ -65,6 +65,9 @@ void XMODEM::set_escaping(bool use_escape) {
 
 bool XMODEM::get_escaping() const { return this->config.use_escape; };
 
+void XMODEM::set_using_1k(bool use_1k) { this->config.use_1k = use_1k; }
+bool XMODEM::get_using_1k() const { return this->config.use_1k; }
+
 void XMODEM::print_config() {
   printf("Serial protocol: XMODEM+CRC\r\n");
   printf("\tSend Block size: %d bytes\r\n", xmodem_send_blocksize);

@@ -80,6 +80,7 @@ int main() {
   custom_prom->loggerInit(new Logger(LogLevel::Debug));
 
   custom_prom->xmodemInit(new XMODEM(custom_prom->getLogger(), XMode::CRC));
+  custom_prom->getXmodem()->set_using_1k(true);
 
   Commands *commands = new Commands(custom_prom);
 

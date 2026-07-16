@@ -33,6 +33,10 @@ public:
   void set_escaping(bool use_escape);
   bool get_escaping() const;
 
+  void set_using_1k(bool use_1k);
+  bool get_using_1k() const;
+
+
   void print_config();
 
   bool send(uint8_t *buffer, size_t size);
