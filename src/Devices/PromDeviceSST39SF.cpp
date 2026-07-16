@@ -50,14 +50,21 @@ void PromDeviceSST39SF::begin() {
 
 // Erase all 4K byte sectors containing the specified address range.
 ERET PromDeviceSST39SF::erase(uint32_t start, uint32_t end) {
-  // TODO: implement full chip reset with special code
-  start >>= 12;
-  end >>= 12;
-  for (uint32_t sector = start; (sector <= end); sector++) {
-    eraseSector(sector << 12);
+  // use erase chip sequence if possible
+  if (start == 0 && end == this->end()) {
+    eraseChip();
+    return RET_OK;
   }
 
-  return RET_OK;
+  else {
+    start >>= 12;
+    end >>= 12;
+    for (uint32_t sector = start; (sector <= end); sector++) {
+      eraseSector(sector << 12);
+    }
+
+    return RET_OK;
+  }
 }
 
 // can be made faster by avoiding toggling WE/OE/CE between byte reads
@@ -83,6 +90,27 @@ void PromDeviceSST39SF::readData(uint8_t data[], uint32_t len,
 
   disableOutput();
   disableChip();
+}
+
+// more opmimized than default writeData if writing to whole chip, since erase
+// can be performed in 10 msec only
+bool PromDeviceSST39SF::writeData(uint8_t data[], uint32_t len,
+                                  uint32_t address) {
+  bool status = true;
+
+  // erase all sectors that will get used
+  erase(address, address + len - 1);
+
+  // write bytes
+  for (uint32_t ix = 0; (ix < len); ix++) {
+    gpio_put(LED_PIN, (address + ix) & 0x400);
+    if (burnByteNoErase(data[ix], address + ix) == false) {
+      status = false;
+      break;
+    }
+  }
+
+  return status;
 }
 
 // BEGIN PRIVATE METHODS
@@ -118,8 +146,6 @@ byte PromDeviceSST39SF::readByte(uint32_t address) {
 
 // Burn a byte to the chip and verify that it was written.
 bool PromDeviceSST39SF::burnByte(byte value, uint32_t address) {
-  bool status = false;
-
   // Erase a sector before writing any new data to it.  Note that multiple
   // burnByte calls to the same sector will only do an erase on the first call.
   // If multiple burn calls will be needed for the same address, it is up to the
@@ -128,6 +154,15 @@ bool PromDeviceSST39SF::burnByte(byte value, uint32_t address) {
     eraseSector(address);
     currentSector = newSector;
   }
+
+  return burnByteNoErase(value, address);
+}
+
+// Burns a byte and does not attempt to erase sector if needed.
+// useful when using whole chip erase instead of erasing sector by sector
+bool PromDeviceSST39SF::burnByteNoErase(byte value, uint32_t address) {
+  bool status = false;
+
   disableOutput();
   disableWrite();
 
@@ -225,6 +260,24 @@ void PromDeviceSST39SF::eraseSector(uint32_t addr) {
   setByte(0x55, 0x2aaa);
   setByte(0x30, addr & 0xfffff000);
   sleep_ms(28);
+  disableChip();
+}
+
+void PromDeviceSST39SF::eraseChip() {
+  disableOutput();
+  disableWrite();
+  setDataBusMode(OUTPUT);
+  enableChip();
+  setByte(0xaa, 0x5555);
+  setByte(0x55, 0x2aaa);
+  setByte(0x80, 0x5555);
+  setByte(0xaa, 0x5555);
+  setByte(0x55, 0x2aaa);
+  setByte(0x10, 0x5555);
+
+  // 100 msec according to spec
+  sleep_ms(115);
+
   disableChip();
 }
 

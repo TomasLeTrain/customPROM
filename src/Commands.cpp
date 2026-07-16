@@ -1,5 +1,6 @@
 #include "Commands.hpp"
 #include <cstring>
+#include <pico/time.h>
 
 /**
  * Compute a 16 bit checksum from PROM data
@@ -570,6 +571,9 @@ void Commands::cmd_write() {
     getLogger()->log(LogLevel::Info, "Device write successful, verifying...");
     printf("Device write successful, verifying...\r\n");
   }
+
+  // TODO: previous printf only appears after verification is also done, is it a
+  // delay issue or is it a pc-side xmodem client issue?
 
   // compare written data to data read from device
   bool verify_success = custom_prom->verifyDevice(start, size);

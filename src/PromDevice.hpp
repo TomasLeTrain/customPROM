@@ -23,7 +23,8 @@ class PromDevice {
 public:
   PromDevice(uint32_t size, uint16_t blockSize, uint32_t maxWriteTime,
              bool polling);
-  bool writeData(uint8_t data[], uint32_t len, uint32_t address);
+  // can be optimized per chip (ex. whole chip erase on flash roms)
+  virtual bool writeData(uint8_t data[], uint32_t len, uint32_t address);
 
   // default readData loops byte by byte - can be optimized per chip
   virtual void readData(uint8_t data[], uint32_t len, uint32_t address);
