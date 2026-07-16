@@ -2,10 +2,12 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <pico/stdio.h>
 #include <stdio.h>
 #include <string.h>
 
 const uint8_t XMODEM_SOH = 0x01;
+const uint8_t XMODEM_STX = 0x02;
 const uint8_t XMODEM_EOT = 0x04;
 const uint8_t XMODEM_ACK = 0x06;
 const uint8_t XMODEM_BS = 0x08;
@@ -65,7 +67,7 @@ bool XMODEM::get_escaping() const { return this->config.use_escape; };
 
 void XMODEM::print_config() {
   printf("Serial protocol: XMODEM+CRC\r\n");
-  printf("\tBlock size: %d bytes\r\n", XMODEM_BLOCKSIZE);
+  printf("\tSend Block size: %d bytes\r\n", xmodem_send_blocksize);
   printf("\tCRC: %s\r\n", this->config.use_crc ? "on" : "off");
   if (this->config.use_crc)
     printf("\tCRC Required: %s\r\n", this->config.require_crc ? "yes" : "no");
@@ -85,6 +87,11 @@ bool XMODEM::send(uint8_t *buffer, size_t size, uint wait_timeout,
   int c;
   uint i;
 
+  if (config.use_1k)
+    xmodem_send_blocksize = 1024;
+  else
+    xmodem_send_blocksize = 128;
+
   // Indicate start of transmission and determine CRC mode
   absolute_time_t timeout = make_timeout_time_ms(wait_timeout);
   while (true) {
@@ -94,7 +101,7 @@ bool XMODEM::send(uint8_t *buffer, size_t size, uint wait_timeout,
       break;
     }
 
-    c = getchar_timeout_us(read_timeout);
+    c = stdio_getchar_timeout_us(read_timeout);
     if (c == PICO_ERROR_TIMEOUT)
       continue;
 
@@ -120,7 +127,7 @@ bool XMODEM::send(uint8_t *buffer, size_t size, uint wait_timeout,
 
   // Send data packets
   if (result) {
-    for (i = 0; (i + 1) * XMODEM_BLOCKSIZE <= size; i++) {
+    for (i = 0; (i + 1) * xmodem_send_blocksize <= size; i++) {
       if (!this->send_packet(buffer, size, i, use_crc, read_timeout)) {
         logger->log(LogLevel::Warning, "Packet transmission failed");
         result = false;
@@ -134,12 +141,12 @@ bool XMODEM::send(uint8_t *buffer, size_t size, uint wait_timeout,
     i = 0;
     putchar(XMODEM_EOT);
     do {
-      c = getchar_timeout_us(read_timeout);
+      c = stdio_getchar_timeout_us(read_timeout);
       if (c != PICO_ERROR_TIMEOUT) {
         if (c == XMODEM_ACK) {
           break;
         } else if (c == XMODEM_CAN &&
-                   getchar_timeout_us(read_timeout) == XMODEM_CAN) {
+                   stdio_getchar_timeout_us(read_timeout) == XMODEM_CAN) {
           result = false;
           break;
         } else { // c == XMODEM_NAK
@@ -175,13 +182,13 @@ bool XMODEM::send_packet(uint8_t *buffer, size_t size, uint block, bool use_crc,
 
 bool XMODEM::send_packet(uint8_t *buffer, size_t size, uint block, bool use_crc,
                          uint timeout_us, uint8_t attempts) {
-  size_t start = block * XMODEM_BLOCKSIZE;
+  size_t start = block * xmodem_send_blocksize;
   if (start > size) {
     logger->log(LogLevel::Fatal, "Packet index in excess of data");
     return false;
   }
 
-  size_t end = (block + 1) * XMODEM_BLOCKSIZE;
+  size_t end = (block + 1) * xmodem_send_blocksize;
   if (end > size)
     end = size;
   size_t len = end - start;
@@ -191,9 +198,9 @@ bool XMODEM::send_packet(uint8_t *buffer, size_t size, uint block, bool use_crc,
 
   memcpy(packet_buffer, buffer + start, len);
 
-  if (len < XMODEM_BLOCKSIZE) {
+  if (len < xmodem_send_blocksize) {
     // Pad packet with SUB
-    memset(packet_buffer + len, XMODEM_SUB, XMODEM_BLOCKSIZE - len);
+    memset(packet_buffer + len, XMODEM_SUB, xmodem_send_blocksize - len);
   }
 
   int c;
@@ -202,13 +209,18 @@ bool XMODEM::send_packet(uint8_t *buffer, size_t size, uint block, bool use_crc,
   bool result = false;
   for (uint8_t attempt = 0; attempt < attempts; attempt++) {
     // Block header
-    putchar(XMODEM_SOH);
+    if (config.use_1k) {
+      putchar(XMODEM_STX);
+    } else {
+      putchar(XMODEM_SOH);
+    }
+
     putchar(uint8_t(block + 1));
     putchar(0xff ^ uint8_t(block + 1));
 
     // Send bytes and calculate checksum
     checksum = 0;
-    for (i = 0; i < XMODEM_BLOCKSIZE; i++) {
+    for (i = 0; i < xmodem_send_blocksize; i++) {
       c = packet_buffer[i];
       putchar(c);
       checksum = calculate_checksum(checksum, c, use_crc);
@@ -226,19 +238,22 @@ bool XMODEM::send_packet(uint8_t *buffer, size_t size, uint block, bool use_crc,
     }
 
     // Handle response
-    // BUG: PICO_ERROR_TIMEOUT?
-    c = getchar_timeout_us(timeout_us);
-    if (c == XMODEM_ACK) {
+    // TODO: handle packet timing out
+    c = stdio_getchar_timeout_us(timeout_us);
+    if (c == PICO_ERROR_TIMEOUT) {
+      logger->log(LogLevel::Error, "Packet response timed out");
+    } else if (c == XMODEM_ACK) {
       result = true;
       break;
     } else if (c == XMODEM_CAN &&
-               getchar_timeout_us(timeout_us) == XMODEM_CAN) {
+               stdio_getchar_timeout_us(timeout_us) == XMODEM_CAN) {
       logger->log("Transmission cancelled by host");
       break;
     } else if (c != XMODEM_NAK) {
       logger->logf(LogLevel::Debug, "Unknown response %02X, retrying packet %d",
                    c, block + 1);
     }
+
     logger->logf(LogLevel::Debug, "Retrying packet %d", block + 1);
   }
 
@@ -256,6 +271,7 @@ size_t XMODEM::receive(uint8_t *buffer, size_t size) {
 
 size_t XMODEM::receive(uint8_t *buffer, size_t size, uint wait_timeout,
                        uint read_timeout) {
+  size_t receivedSize = 0;
   uint block = 0;
   bool error = false;
   int c;
@@ -273,7 +289,7 @@ size_t XMODEM::receive(uint8_t *buffer, size_t size, uint wait_timeout,
     }
 
     // TODO: Max attempts
-    c = getchar_timeout_us(wait_timeout);
+    c = stdio_getchar_timeout_us(wait_timeout);
     if (c == PICO_ERROR_TIMEOUT)
       continue;
 
@@ -286,40 +302,50 @@ size_t XMODEM::receive(uint8_t *buffer, size_t size, uint wait_timeout,
       putchar(XMODEM_ACK);
       error = true;
       break;
-    } else if (c != XMODEM_SOH) {
-      logger->logf(LogLevel::Info,
-                   "Unexpected character %02X received, expected SOH or EOT",
-                   c);
+    } else if (c == XMODEM_SOH) {
+      logger->logf(LogLevel::Debug, "Got SOH for packet %d", block + 1);
+      // set packet len
+      xmodem_receive_blocksize = 128;
+    } else if (c == XMODEM_STX) {
+      logger->logf(LogLevel::Debug, "Got STX for packet %d", block + 1);
+      // set packet len
+      xmodem_receive_blocksize = 1024;
+    } else {
+      logger->logf(
+          LogLevel::Info,
+          "Unexpected character %02X received, expected SOH, STX or EOT", c);
       continue;
     }
 
-    logger->logf(LogLevel::Debug, "Got SOH for packet %d", block + 1);
-
-    if ((block + 1) * XMODEM_BLOCKSIZE > size) {
+    if (receivedSize + xmodem_receive_blocksize > size) {
       logger->log(LogLevel::Debug, "Transmission exceeds maximum size");
       this->abort();
       error = true;
       break;
     }
 
-    if (this->receive_packet(buffer, size, block))
+    if (this->receive_packet(buffer, size, block, receivedSize)) {
       block++;
+      receivedSize += xmodem_receive_blocksize;
+    }
   }
 
   if (block == 0 || error)
     logger->log(LogLevel::Warning, "Failed to receive data");
 
-  return !error ? block * XMODEM_BLOCKSIZE : 0;
-}
-
-bool XMODEM::receive_packet(uint8_t *buffer, size_t size, uint block) {
-  return this->receive_packet(buffer, size, block, 10000, 100000);
+  return !error ? receivedSize : 0;
 }
 
 bool XMODEM::receive_packet(uint8_t *buffer, size_t size, uint block,
-                            uint read_timeout, uint wait_timeout) {
+                            size_t receivedSize) {
+  return this->receive_packet(buffer, size, block, receivedSize, 10000, 100000);
+}
+
+bool XMODEM::receive_packet(uint8_t *buffer, size_t size, uint block,
+                            size_t receivedSize, uint read_timeout,
+                            uint wait_timeout) {
   // BUG: Support partial block?
-  if ((block + 1) * XMODEM_BLOCKSIZE > size) {
+  if (receivedSize + xmodem_receive_blocksize > size) {
     logger->log(LogLevel::Fatal, "Packet index in excess of data buffer");
     return false;
   }
@@ -329,7 +355,7 @@ bool XMODEM::receive_packet(uint8_t *buffer, size_t size, uint block,
   // Get packet header (block index)
   int c;
   for (i = 0; i < 2; i++) {
-    c = getchar_timeout_us(i == 0 ? wait_timeout : read_timeout);
+    c = stdio_getchar_timeout_us(i == 0 ? wait_timeout : read_timeout);
     if (c == PICO_ERROR_TIMEOUT) {
       putchar(XMODEM_NAK);
       return false;
@@ -343,8 +369,8 @@ bool XMODEM::receive_packet(uint8_t *buffer, size_t size, uint block,
   uint16_t checksum = 0;
   bool escape = false;
   i = 0;
-  while (i < XMODEM_BLOCKSIZE) {
-    c = getchar_timeout_us(read_timeout);
+  while (i < xmodem_receive_blocksize) {
+    c = stdio_getchar_timeout_us(read_timeout);
     if (c == PICO_ERROR_TIMEOUT) {
       result = false;
       break;
@@ -367,7 +393,7 @@ bool XMODEM::receive_packet(uint8_t *buffer, size_t size, uint block,
   uint8_t footer_size = (this->config.use_crc ? 2 : 1);
   if (result) {
     for (i = 0; i < footer_size; i++) {
-      c = getchar_timeout_us(read_timeout);
+      c = stdio_getchar_timeout_us(read_timeout);
       if (c == PICO_ERROR_TIMEOUT) {
         result = false;
         break;
@@ -412,8 +438,7 @@ bool XMODEM::receive_packet(uint8_t *buffer, size_t size, uint block,
 
     // Copy packet into data buffer
     // TODO: Support SUB
-    memcpy(buffer + (block * XMODEM_BLOCKSIZE), packet_buffer,
-           XMODEM_BLOCKSIZE);
+    memcpy(buffer + receivedSize, packet_buffer, xmodem_receive_blocksize);
   } else {
     logger->log(LogLevel::Info, "NAK");
     putchar(XMODEM_NAK);
@@ -429,7 +454,7 @@ void XMODEM::abort(uint8_t count, uint timeout) {
   for (uint8_t i = 0; i < count; i++) {
     putchar(XMODEM_CAN);
   }
-  while (getchar_timeout_us(timeout) != PICO_ERROR_TIMEOUT) {
+  while (stdio_getchar_timeout_us(timeout) != PICO_ERROR_TIMEOUT) {
   }
 }
 

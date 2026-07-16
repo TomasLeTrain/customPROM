@@ -79,8 +79,7 @@ int main() {
 
   custom_prom->loggerInit(new Logger(LogLevel::Debug));
 
-  custom_prom->xmodemInit(
-      new XMODEM(custom_prom->getLogger(), XMode::Original));
+  custom_prom->xmodemInit(new XMODEM(custom_prom->getLogger(), XMode::CRC));
 
   Commands *commands = new Commands(custom_prom);
 

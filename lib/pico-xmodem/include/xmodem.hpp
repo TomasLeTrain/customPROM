@@ -4,8 +4,8 @@
 #include "pico/stdlib.h"
 #include <stdarg.h>
 
-#ifndef XMODEM_BLOCKSIZE
-#define XMODEM_BLOCKSIZE 128
+#ifndef MAX_XMODEM_BLOCKSIZE
+#define MAX_XMODEM_BLOCKSIZE 1024
 #endif
 
 enum class XMode : uint8_t { Original = 0, CRC };
@@ -14,6 +14,7 @@ typedef struct xmodem_config_t {
   bool use_crc;
   bool require_crc;
   bool use_escape;
+  bool use_1k;
 } XConfig;
 
 class XMODEM {
@@ -46,9 +47,11 @@ private:
   Logger *logger;
 
   // used by packet functions
-  uint8_t packet_buffer[XMODEM_BLOCKSIZE];
+  uint8_t packet_buffer[MAX_XMODEM_BLOCKSIZE];
   uint8_t header_buffer[2];
   uint8_t footer_buffer[2];
+  size_t xmodem_send_blocksize;
+  size_t xmodem_receive_blocksize;
 
   bool send_packet(uint8_t *buffer, size_t size, uint block);
   bool send_packet(uint8_t *buffer, size_t size, uint block, bool use_crc);
@@ -57,9 +60,11 @@ private:
   bool send_packet(uint8_t *buffer, size_t size, uint block, bool use_crc,
                    uint timeout_us, uint8_t attempts);
 
-  bool receive_packet(uint8_t *buffer, size_t size, uint block);
   bool receive_packet(uint8_t *buffer, size_t size, uint block,
-                      uint read_timeout, uint wait_timeout);
+                      size_t receivedSize);
+  bool receive_packet(uint8_t *buffer, size_t size, uint block,
+                      size_t receivedSize, uint read_timeout,
+                      uint wait_timeout);
 
   void abort();
   void abort(uint8_t count, uint timeout);
