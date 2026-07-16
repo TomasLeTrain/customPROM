@@ -17,9 +17,6 @@ using word = uint16_t;
 
 static const uint LED_PIN = 25;
 
-// sleeps for at least 50 ns (assuming 125Mhz clock - 8 ns per clock cycle)
-void sleep_ns_50();
-
 // sleeps for at least 200 ns (assuming 125Mhz clock - 8 ns per clock cycle)
 void sleep_ns_200();
 

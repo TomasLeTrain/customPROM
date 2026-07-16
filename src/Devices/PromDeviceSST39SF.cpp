@@ -73,6 +73,7 @@ void PromDeviceSST39SF::readData(uint8_t data[], uint32_t len,
   size_t buffer_idx = 0;
   for (uint32_t addr = address; addr < end_addr; addr++) {
     setAddress(addr);
+    gpio_put(LED_PIN, (addr) & 0x400);
 
     // TODO: might be able to reduce even further since max read time is 70ns
     sleep_ns_500();
@@ -161,25 +162,27 @@ bool PromDeviceSST39SF::waitForWriteCycleEnd(byte lastValue) {
     setDataBusMode(INPUT);
     sleep_us(1);
     for (int readCount = 1; (readCount < (mMaxWriteTime * 100)); readCount++) {
+      // read first byte
       enableChip();
       enableOutput();
       sleep_us(1);
       b1 = readDataBus();
 
-      // create pulse
+      // disable and wait to read next byte
       disableOutput();
       disableChip();
+      sleep_us(1);
 
-      // sleep at least 50 ns to cause a pulse
-      sleep_ns_50();
-
+      // read second byte
       enableChip();
       enableOutput();
-
       sleep_us(1);
       b2 = readDataBus();
+
+      // disable to prepare for next byte
       disableOutput();
       disableChip();
+      sleep_us(1);
 
       if ((b1 == b2) && (b1 == lastValue)) {
         return true;

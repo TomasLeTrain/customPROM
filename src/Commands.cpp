@@ -518,6 +518,9 @@ void Commands::cmd_read() {
   printf("Reading data from device...\r\n");
   custom_prom->readFileFromDevice(start, size);
 
+  // reading from device might have pulled led low, put high to keep light on
+  gpio_put(LED_PIN, HIGH);
+
   printf("Waiting to send file through xmodem...\r\n");
 
   bool send_success = custom_prom->SendFile(size);
@@ -547,13 +550,15 @@ void Commands::cmd_write() {
   printf("Waiting for file through XMODEM...\r\n");
   uint32_t received_size = custom_prom->ReceiveFile(size);
 
-  gpio_put(LED_PIN, HIGH);
-
   if (received_size != size) {
     getLogger()->log(LogLevel::Error, "Receive failed");
     printf("Receive failed\r\n");
     return;
+  } else {
+    getLogger()->log(LogLevel::Info, "File received, writing...");
+    printf("File received, writing...\r\n");
   }
+
   // write to device
   bool write_sucessful = custom_prom->writeDeviceFromFile(start, size);
 
@@ -561,6 +566,9 @@ void Commands::cmd_write() {
     getLogger()->log(LogLevel::Error, "Device write failed");
     printf("Device write failed\r\n");
     return;
+  } else {
+    getLogger()->log(LogLevel::Info, "Device write successful, verifying...");
+    printf("Device write successful, verifying...\r\n");
   }
 
   // compare written data to data read from device
@@ -570,10 +578,13 @@ void Commands::cmd_write() {
     getLogger()->log(LogLevel::Error, "Device verification failed");
     printf("Device verification failed\r\n");
     return;
+  } else {
+    getLogger()->log(LogLevel::Info, "Device verification successful");
+    printf("Device verification successful\r\n");
   }
 
-  getLogger()->log(LogLevel::Error, "Write successful");
-  printf("Write successful\r\n");
+  getLogger()->log(LogLevel::Info, "Write operation successful");
+  printf("Write operation successful\r\n");
 }
 
 void Commands::cmd_zap() {

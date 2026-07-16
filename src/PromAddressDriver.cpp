@@ -61,8 +61,6 @@ void PromAddressDriver::setAddress(uint32_t address) {
     setShiftAddress(shift_addr);
     lastShift = shift_addr;
   }
-
-  gpio_put(LED_PIN, (address & 0x400) == 0);
 }
 
 void PromAddressDriver::setShiftAddress(uint8_t addr) {

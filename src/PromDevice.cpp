@@ -19,6 +19,18 @@ void PromDevice::begin() {
   setDataBusMode(INPUT);
 }
 
+// default readData loops byte by byte - can be optimized per chip
+void PromDevice::readData(uint8_t data[], uint32_t len, uint32_t address) {
+  // TODO: abstract data sanitization to somewhere else?
+  uint32_t end_addr = std::min(address + len, getSize());
+
+  size_t buffer_idx = 0;
+  for (uint32_t addr = address; addr < end_addr; addr++) {
+    gpio_put(LED_PIN, (addr) & 0x400);
+    data[buffer_idx++] = readData(addr);
+  }
+}
+
 // Write a block of data to the device.  If the device supports block writes,
 // the data will be broken into chunks and written using the block mode.
 // Otherwise, each byte will be individually written and verified.
@@ -28,6 +40,7 @@ bool PromDevice::writeData(uint8_t data[], uint32_t len, uint32_t address) {
   if (mBlockSize == 0) {
     // Device does not support block writes.
     for (uint32_t ix = 0; (ix < len); ix++) {
+      gpio_put(LED_PIN, (address + ix) & 0x400);
       if (burnByte(data[ix], address + ix) == false) {
         status = false;
         break;

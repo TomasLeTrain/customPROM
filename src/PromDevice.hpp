@@ -3,6 +3,7 @@
 
 #include "Utils.hpp"
 #include <algorithm>
+#include <hardware/gpio.h>
 
 /*****************************************************************************/
 /*****************************************************************************/
@@ -25,16 +26,7 @@ public:
   bool writeData(uint8_t data[], uint32_t len, uint32_t address);
 
   // default readData loops byte by byte - can be optimized per chip
-  virtual void readData(uint8_t data[], uint32_t len, uint32_t address) {
-    // TODO: abstract data sanitization to somewhere else?
-    uint32_t end_addr = std::min(address + len, getSize());
-
-    size_t buffer_idx = 0;
-    for (uint32_t addr = address; addr < end_addr; addr++) {
-      data[buffer_idx++] = readData(addr);
-    }
-  }
-
+  virtual void readData(uint8_t data[], uint32_t len, uint32_t address);
   byte readData(uint32_t address) { return readByte(address); }
   void resetDebugStats();
   void printDebugStats();
