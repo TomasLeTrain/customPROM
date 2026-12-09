@@ -8,6 +8,8 @@ This is a fork / merging of [TommyPROM](https://github.com/TomNisbet/TommyPROM) 
 - Writing binary images to the EEPROM (verifies by reading right after write is performed)
 - Menu with lots of debugging utils
 
+This readme is a WIP, the readme's of the projects listed above might be very helpful while using this tool.
+
 
 ## Pinout
 These are the default pinouts for programming SST39SF EEPROMS. These pinouts are defined/can be changed in `PromDevice.cpp`, `PromAddressDriver.cpp`, `PromDeviceSST39SF.cpp`.
